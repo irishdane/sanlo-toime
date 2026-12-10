@@ -14,6 +14,13 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
+        // Never create the demo account (with its public password) on the live site.
+        if (app()->environment('production')) {
+            $this->command?->warn('Skipping demo data in production.');
+
+            return;
+        }
+
         $user = User::factory()->create([
             'name' => 'Demo Scholar',
             'student_no' => '2026-00001',

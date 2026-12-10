@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 
 class AuthController extends Controller
@@ -21,11 +23,24 @@ class AuthController extends Controller
             'password' => ['required'],
         ]);
 
+        // Stop password guessing: 5 wrong tries per email + device, then wait a minute.
+        $key = Str::lower($credentials['email']).'|'.$request->ip();
+        if (RateLimiter::tooManyAttempts($key, 5)) {
+            $seconds = RateLimiter::availableIn($key);
+
+            return back()->withErrors([
+                'email' => "Too many login attempts. Please try again in {$seconds} seconds.",
+            ])->onlyInput('email');
+        }
+
         if (Auth::attempt($credentials, $request->boolean('remember'))) {
+            RateLimiter::clear($key);
             $request->session()->regenerate();
 
             return redirect()->intended(route('dashboard'));
         }
+
+        RateLimiter::hit($key, 60);
 
         return back()->withErrors(['email' => 'These credentials do not match our records.'])->onlyInput('email');
     }
@@ -41,7 +56,7 @@ class AuthController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'student_no' => ['nullable', 'string', 'max:50'],
             'email' => ['required', 'email', 'max:255', 'unique:users'],
-            'password' => ['required', 'confirmed', Password::min(8)],
+            'password' => ['required', 'confirmed', Password::defaults()],
         ]);
 
         $user = User::create($data);

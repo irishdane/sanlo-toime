@@ -34,7 +34,7 @@
                     </div>
                     <button class="btn btn-outline-secondary toggle-pw" type="button" data-target="password" aria-label="Show password"><i class="bi bi-eye"></i></button>
                 </div>
-                <div class="form-text mb-3">At least 8 characters.</div>
+                <div class="form-text mb-3">At least 8 characters, with both letters and numbers.</div>
                 <div class="form-floating mb-4">
                     <input type="password" class="form-control" id="password_confirmation" name="password_confirmation" placeholder="Confirm password" required>
                     <label for="password_confirmation"><i class="bi bi-lock-fill me-1"></i> Confirm password</label>
