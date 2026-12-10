@@ -4,6 +4,7 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DtrEntryController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\ScheduleController;
 use App\Http\Controllers\UploadController;
 use Illuminate\Support\Facades\Route;
 
@@ -19,6 +20,15 @@ Route::middleware('guest')->group(function () {
 Route::middleware('auth')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
+    Route::get('/schedule', [ScheduleController::class, 'edit'])->name('schedule.edit');
+    Route::put('/schedule', [ScheduleController::class, 'update'])->name('schedule.update');
+
+    Route::get('/profile', [ProfileController::class, 'edit'])->name('profile');
+    Route::put('/profile', [ProfileController::class, 'update']);
+});
+
+// Pages that need the weekly schedule to be set first.
+Route::middleware(['auth', 'schedule.set'])->group(function () {
     Route::get('/dashboard', DashboardController::class)->name('dashboard');
 
     Route::get('/dtr/new', [DtrEntryController::class, 'create'])->name('entries.create');
@@ -29,7 +39,4 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/uploads/{upload}', [UploadController::class, 'show'])->name('uploads.show');
     Route::delete('/uploads/{upload}', [UploadController::class, 'destroy'])->name('uploads.destroy');
-
-    Route::get('/profile', [ProfileController::class, 'edit'])->name('profile');
-    Route::put('/profile', [ProfileController::class, 'update']);
 });

@@ -19,7 +19,8 @@
             <div class="flex items-center gap-1 sm:gap-3 text-sm">
                 <a href="{{ route('dashboard') }}" class="px-2 py-1 rounded hover:bg-slate-100 {{ request()->routeIs('dashboard') ? 'text-brand-600 font-semibold' : '' }}">Summary</a>
                 <a href="{{ route('entries.create') }}" class="px-2 py-1 rounded hover:bg-slate-100 {{ request()->routeIs('entries.create') ? 'text-brand-600 font-semibold' : '' }}">Add DTR</a>
-                <a href="{{ route('profile') }}" class="px-2 py-1 rounded hover:bg-slate-100 {{ request()->routeIs('profile') ? 'text-brand-600 font-semibold' : '' }}">My schedule</a>
+                <a href="{{ route('schedule.edit') }}" class="px-2 py-1 rounded hover:bg-slate-100 {{ request()->routeIs('schedule.*') ? 'text-brand-600 font-semibold' : '' }}">My schedule</a>
+                <a href="{{ route('profile') }}" class="px-2 py-1 rounded hover:bg-slate-100 {{ request()->routeIs('profile') ? 'text-brand-600 font-semibold' : '' }}">Profile</a>
                 <form method="POST" action="{{ route('logout') }}">@csrf
                     <button class="px-2 py-1 rounded text-slate-500 hover:bg-slate-100">Log out</button>
                 </form>

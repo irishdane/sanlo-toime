@@ -18,9 +18,14 @@ class DatabaseSeeder extends Seeder
             'name' => 'Demo Scholar',
             'student_no' => '2026-00001',
             'email' => 'scholar@example.com',
-            'sched_in' => '08:00',
-            'sched_out' => '12:00',
+            'schedule_set_at' => now(),
         ]);
+
+        // Duty Mon–Fri 08:00–12:00, plus a half day on Saturday.
+        foreach ([1, 2, 3, 4, 5] as $day) {
+            $user->dutySchedules()->create(['day' => $day, 'time_in' => '08:00', 'time_out' => '12:00']);
+        }
+        $user->dutySchedules()->create(['day' => 6, 'time_in' => '09:00', 'time_out' => '11:00']);
 
         $start = Carbon::now()->startOfMonth();
         $samples = [
@@ -40,8 +45,8 @@ class DatabaseSeeder extends Seeder
                 'status' => $s[0],
                 'time_in' => $s[1],
                 'time_out' => $s[2],
-                'sched_in' => $s[3] ?? $user->sched_in,
-                'sched_out' => $s[4] ?? $user->sched_out,
+                'sched_in' => $s[3] ?? '08:00',
+                'sched_out' => $s[4] ?? '12:00',
                 'remarks' => $s[5] ?? null,
             ]);
             $day->addDay();

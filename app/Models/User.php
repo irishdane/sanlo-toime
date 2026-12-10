@@ -23,8 +23,7 @@ class User extends Authenticatable
         'email',
         'password',
         'student_no',
-        'sched_in',
-        'sched_out',
+        'schedule_set_at',
     ];
 
     /**
@@ -47,6 +46,7 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'schedule_set_at' => 'datetime',
         ];
     }
 
@@ -58,5 +58,18 @@ class User extends Authenticatable
     public function dtrUploads(): \Illuminate\Database\Eloquent\Relations\HasMany
     {
         return $this->hasMany(DtrUpload::class);
+    }
+
+    public function dutySchedules(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(DutySchedule::class)->orderBy('day');
+    }
+
+    /** [isoDay => ['in' => '08:00', 'out' => '12:00']] for duty days only. */
+    public function scheduleMap(): array
+    {
+        return $this->dutySchedules
+            ->mapWithKeys(fn (DutySchedule $s) => [$s->day => ['in' => $s->time_in, 'out' => $s->time_out]])
+            ->all();
     }
 }

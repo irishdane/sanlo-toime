@@ -23,11 +23,18 @@
             <h2 class="font-semibold mb-2">1 · Choose the month</h2>
             <input type="month" id="month" value="{{ now()->format('Y-m') }}" class="w-full rounded-lg border border-slate-300 px-3 py-2 mb-3">
             <div class="flex flex-wrap gap-2">
-                <button type="button" id="fill-weekdays" class="rounded-lg bg-brand-50 text-brand-700 border border-brand-100 px-3 py-1.5 text-sm font-medium hover:bg-brand-100">Fill all weekdays</button>
+                <button type="button" id="fill-weekdays" class="rounded-lg bg-brand-50 text-brand-700 border border-brand-100 px-3 py-1.5 text-sm font-medium hover:bg-brand-100">Fill my duty days</button>
                 <button type="button" id="add-row" class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-50">+ Add one day</button>
                 <button type="button" id="clear-rows" class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm text-rose-600 hover:bg-rose-50">Clear</button>
             </div>
-            <p class="text-xs text-slate-500 mt-3">Regular schedule: <b>{{ $user->sched_in }}–{{ $user->sched_out }}</b> · <a class="text-brand-600" href="{{ route('profile') }}">change</a></p>
+            <div class="text-xs text-slate-500 mt-3">
+                <div class="flex justify-between"><span class="font-medium text-slate-600">My duty schedule</span><a class="text-brand-600" href="{{ route('schedule.edit') }}">change</a></div>
+                @forelse ($user->dutySchedules as $d)
+                    <div>{{ substr(\App\Models\DutySchedule::DAYS[$d->day], 0, 3) }} · {{ $d->time_in }}–{{ $d->time_out }}</div>
+                @empty
+                    <div>No duty days set — rows start without a schedule.</div>
+                @endforelse
+            </div>
         </section>
 
         {{-- Step 2: scan --}}
@@ -77,7 +84,7 @@
             </table>
         </div>
         <p class="px-4 pt-2 text-xs text-slate-500">For <b>swapped</b> or <b>changed</b> days, enter that day’s schedule (yellow boxes) so late minutes are counted correctly. If you have no time in, you can type the late minutes directly.</p>
-        <p id="empty" class="p-6 text-center text-slate-400 text-sm">No days yet — click “Fill all weekdays”, “Add one day”, or scan your DTR.</p>
+        <p id="empty" class="p-6 text-center text-slate-400 text-sm">No days yet — click “Fill my duty days”, “Add one day”, or scan your DTR.</p>
         <div class="p-4 border-t border-slate-100 flex justify-end">
             <button class="rounded-lg bg-brand-600 hover:bg-brand-700 text-white px-5 py-2 font-semibold">Save DTR</button>
         </div>
@@ -88,7 +95,10 @@
 @push('scripts')
 <script>
 const STATUSES = @json($statuses);
-const SCHED = { in: @json($user->sched_in), out: @json($user->sched_out) };
+// Weekly duty schedule: { "1": {in, out}, … } with 1 = Monday … 7 = Sunday; missing day = no duty.
+const WEEK = @json((object) $user->scheduleMap());
+const isoDay = (date) => new Date(date + "T00:00").getDay() || 7;
+const schedOf = (date) => WEEK[isoDay(date)] || null;
 let rows = @json(array_values(old('rows', [])));
 
 const $ = (id) => document.getElementById(id);
@@ -98,7 +108,7 @@ const fmt = (min) => `${pad(Math.floor(min / 60))}:${pad(min % 60)}`;
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 function newRow(date, extra = {}) {
-    return { date, status: 'regular', sched_in: SCHED.in, sched_out: SCHED.out, time_in: '', time_out: '', late_minutes: '', remarks: '', ...extra };
+    return { date, status: 'regular', sched_in: schedOf(date)?.in ?? "", sched_out: schedOf(date)?.out ?? "", time_in: '', time_out: '', late_minutes: '', remarks: '', ...extra };
 }
 
 /** Same rule as the server: late = time in − scheduled in (never negative). */
@@ -111,10 +121,11 @@ function lateOf(r) {
 
 /** Swapped / changed days have a different schedule: clear the regular one so the scholar types the real one. */
 function useOwnSchedule(r) {
-    if (['swap', 'change_sched'].includes(r.status) && r.sched_in === SCHED.in && r.sched_out === SCHED.out) {
+    const s = schedOf(r.date);
+    if (['swap', 'change_sched'].includes(r.status) && s && r.sched_in === s.in && r.sched_out === s.out) {
         r.sched_in = ''; r.sched_out = '';
-    } else if (r.status === 'regular' && !r.sched_in && !r.sched_out) {
-        r.sched_in = SCHED.in; r.sched_out = SCHED.out;
+    } else if (r.status === 'regular' && s && !r.sched_in && !r.sched_out) {
+        r.sched_in = s.in; r.sched_out = s.out;
     }
 }
 
@@ -181,11 +192,13 @@ document.addEventListener('click', (e) => {
 function monthParts() { const [y, m] = $('month').value.split('-').map(Number); return { y, m, days: new Date(y, m, 0).getDate() }; }
 
 $('fill-weekdays').onclick = () => {
+    if (!Object.keys(WEEK).length) {
+        return alert('You have no duty days in your schedule. Use “+ Add one day” instead, or set your duty days under My schedule.');
+    }
     const { y, m, days } = monthParts();
     for (let d = 1; d <= days; d++) {
-        const dow = new Date(y, m - 1, d).getDay();
         const date = `${y}-${pad(m)}-${pad(d)}`;
-        if (dow !== 0 && dow !== 6 && !rows.some(r => r.date === date)) upsert(newRow(date));
+        if (schedOf(date) && !rows.some(r => r.date === date)) upsert(newRow(date));
     }
     render();
 };

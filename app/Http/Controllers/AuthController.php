@@ -42,15 +42,14 @@ class AuthController extends Controller
             'student_no' => ['nullable', 'string', 'max:50'],
             'email' => ['required', 'email', 'max:255', 'unique:users'],
             'password' => ['required', 'confirmed', Password::min(8)],
-            'sched_in' => ['required', 'date_format:H:i'],
-            'sched_out' => ['required', 'date_format:H:i', 'after:sched_in'],
         ]);
 
         $user = User::create($data);
         Auth::login($user);
         $request->session()->regenerate();
 
-        return redirect()->route('dashboard');
+        return redirect()->route('schedule.edit')
+            ->with('status', 'Account created! Now set your weekly duty schedule.');
     }
 
     public function logout(Request $request)
