@@ -3,10 +3,13 @@
 @section('content')
 <div class="row justify-content-center">
 <div class="col-lg-7">
-    <a href="{{ route('dashboard', ['month' => substr($entry->date, 0, 7)]) }}" class="text-muted small"><i class="bi bi-arrow-left"></i> Back to summary</a>
-    <h1 class="h3 mt-2 mb-4"><i class="bi bi-pencil-square text-ust me-1"></i> Edit {{ $entry->dateCarbon()->format('l, F j, Y') }}</h1>
+    <x-page-header icon="bi-pencil-square" title="Edit entry" :subtitle="$entry->dateCarbon()->format('l, F j, Y')">
+        <x-slot:actions>
+            <a href="{{ route('dashboard', ['month' => substr($entry->date, 0, 7)]) }}" class="btn btn-white border"><i class="bi bi-arrow-left me-1"></i> Back</a>
+        </x-slot:actions>
+    </x-page-header>
 
-    <form method="POST" action="{{ route('entries.update', $entry) }}" class="card">
+    <form method="POST" action="{{ route('entries.update', $entry) }}" class="card card-accent">
         @csrf @method('PUT')
         <div class="card-body p-4">
             <div class="row g-3">

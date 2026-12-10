@@ -16,10 +16,11 @@
 @endpush
 
 @section('content')
-<div class="mb-4">
-    <h1 class="h3 mb-1"><i class="bi bi-plus-circle-fill text-ust me-1"></i> Add your DTR</h1>
-    <p class="text-muted mb-0">Type your days or scan a photo of your DTR, check them, then save. Days you already saved will be updated.</p>
-</div>
+<x-page-header icon="bi-plus-square-fill" title="Add DTR" subtitle="Type your days or upload a photo of your DTR, review them, then save. Days you already saved are updated.">
+    <x-slot:actions>
+        <a href="{{ route('dashboard') }}" class="btn btn-white border"><i class="bi bi-arrow-left me-1"></i> Back to summary</a>
+    </x-slot:actions>
+</x-page-header>
 
 <form id="dtr-form" method="POST" action="{{ route('entries.store') }}" enctype="multipart/form-data">
     @csrf

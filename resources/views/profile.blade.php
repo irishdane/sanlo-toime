@@ -2,12 +2,15 @@
 @section('title', 'Profile · Scholar DTR')
 @section('content')
 <div class="row justify-content-center">
-<div class="col-lg-6">
-    <div class="card">
-        <div class="card-body p-4 text-center border-bottom bg-ust-soft rounded-top">
-            <span class="brand-badge mb-2" style="width:72px;height:72px;font-size:2rem">{{ strtoupper(mb_substr($user->name, 0, 1)) }}</span>
-            <h1 class="h4 mb-0">{{ $user->name }}</h1>
-            <div class="text-muted small">{{ $user->email }}</div>
+<div class="col-lg-7">
+    <x-page-header icon="bi-person-badge-fill" title="Profile" subtitle="Your details as they appear on your DTR summary." />
+    <div class="card card-accent">
+        <div class="card-body p-4 d-flex align-items-center gap-3 border-bottom">
+            <span class="brand-badge flex-shrink-0" style="width:64px;height:64px;font-size:1.6rem">{{ strtoupper(mb_substr($user->name, 0, 1)) }}</span>
+            <div>
+                <div class="h5 mb-0">{{ $user->name }}</div>
+                <div class="text-muted small">{{ $user->email }}@if($user->student_no) · {{ $user->student_no }}@endif</div>
+            </div>
         </div>
         <form method="POST" action="{{ route('profile') }}" class="card-body p-4">
             @csrf @method('PUT')

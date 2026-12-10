@@ -14,18 +14,17 @@
 @section('content')
 <div class="row justify-content-center">
 <div class="col-lg-8">
+    <x-page-header icon="bi-calendar-week-fill"
+        :title="$firstTime ? 'Set up your duty schedule' : 'My Schedule'"
+        subtitle="Turn on the days you have duty and set your time in and out. Lates and undertime are counted against this." />
     @if ($firstTime)
-        <div class="text-center mb-4">
-            <div class="display-6 mb-2">🗓️</div>
-            <h1 class="h3 mb-1">Let's set up your duty schedule</h1>
-            <p class="text-muted mb-0">Turn on the days you have duty and set your time in and out. Your lates and undertime are counted against this.</p>
+        <div class="alert bg-ust-soft border-0 d-flex gap-2 align-items-start">
+            <i class="bi bi-info-circle-fill text-ust mt-1"></i>
+            <div><strong>One more step.</strong> Save your weekly schedule to start using your DTR summary. You can change it anytime.</div>
         </div>
-    @else
-        <h1 class="h3 mb-1"><i class="bi bi-calendar-week-fill text-ust me-1"></i> My weekly duty schedule</h1>
-        <p class="text-muted mb-4">Turn on the days you have duty and set your time in and out for each day.</p>
     @endif
 
-    <form method="POST" action="{{ route('schedule.update') }}" class="card">
+    <form method="POST" action="{{ route('schedule.update') }}" class="card card-accent">
         @csrf @method('PUT')
 
         <div class="card-header py-3">

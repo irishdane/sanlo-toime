@@ -1,14 +1,18 @@
 @push('head')
 <style>
-    .auth-bg {
-        min-height: 100vh;
+    body { background: #fff; }
+    .auth-side {
         background:
-            radial-gradient(circle at 15% 20%, rgba(255,255,255,.35) 0 120px, transparent 121px),
-            radial-gradient(circle at 85% 85%, rgba(0,0,0,.06) 0 180px, transparent 181px),
-            linear-gradient(135deg, #FDB813 0%, #FFD45C 55%, #FFE9A8 100%);
+            linear-gradient(160deg, rgba(18,20,23,.96) 0%, rgba(30,33,38,.96) 60%, rgba(43,47,54,.96) 100%),
+            repeating-linear-gradient(45deg, rgba(253,184,19,.06) 0 2px, transparent 2px 22px);
+        color: #E5E7EB; border-right: 4px solid var(--ust-gold);
     }
-    .auth-card { max-width: 440px; border: 0; border-radius: 1.25rem; box-shadow: 0 20px 45px rgba(120, 84, 0, .18); }
-    .auth-logo { width: 64px; height: 64px; border-radius: 50%; background: #1E1E1E; color: #FDB813;
-                 display: inline-flex; align-items: center; justify-content: center; font-size: 1.9rem; }
+    .auth-side h2 { color: #fff; font-size: 2rem; line-height: 1.2; }
+    .auth-side h2 span { color: var(--ust-gold); }
+    .auth-feature { display: flex; gap: .9rem; align-items: flex-start; }
+    .auth-feature .icon-tile { width: 40px; height: 40px; font-size: 1.05rem; border-radius: 10px; }
+    .auth-feature p { color: #9CA3AF; margin: 0; font-size: .85rem; }
+    .auth-form { width: 100%; max-width: 410px; }
+    .auth-form .form-control { padding-top: .7rem; padding-bottom: .7rem; }
 </style>
 @endpush

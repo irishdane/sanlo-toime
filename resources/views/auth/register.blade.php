@@ -1,48 +1,56 @@
 @extends('layouts.app')
-@section('title', 'Register · Scholar DTR')
-@section('main-class', 'auth-bg d-flex align-items-center py-5')
+@section('title', 'Create account · Scholar DTR')
 @include('partials.auth-style')
 
 @section('content')
-<div class="container">
-    <div class="card auth-card mx-auto">
-        <div class="card-body p-4 p-sm-5">
-            <div class="text-center mb-4">
-                <span class="auth-logo mb-3"><i class="bi bi-mortarboard-fill"></i></span>
-                <h1 class="h3 mb-1">Create your account</h1>
-                <p class="text-muted mb-0">Takes a minute. You'll set your duty schedule next.</p>
+<div class="row g-0 min-vh-100">
+    @include('partials.auth-side')
+
+    <div class="col-lg-6 col-xl-7 d-flex align-items-center justify-content-center p-4 p-sm-5">
+        <div class="auth-form">
+            <div class="d-flex d-lg-none align-items-center gap-2 mb-4">
+                <span class="brand-mark"><i class="bi bi-clock-history"></i></span>
+                <span class="brand-name">Scholar <span style="color:var(--ust-gold-dark)">DTR</span></span>
             </div>
+
+            <h1 class="h3 mb-1">Create your account</h1>
+            <p class="text-muted mb-4">It takes a minute. You'll set your duty schedule next.</p>
+
+            @include('partials.flash')
 
             <form method="POST" action="{{ route('register') }}">
                 @csrf
-                <div class="form-floating mb-3">
+                <div class="mb-3">
+                    <label class="form-label" for="name">Full name</label>
                     <input class="form-control @error('name') is-invalid @enderror" id="name" name="name" value="{{ old('name') }}" placeholder="Juan Dela Cruz" required autofocus>
-                    <label for="name"><i class="bi bi-person me-1"></i> Full name</label>
                 </div>
-                <div class="form-floating mb-3">
+                <div class="mb-3">
+                    <label class="form-label" for="student_no">Student / scholar no. <span class="text-muted fw-normal">(optional)</span></label>
                     <input class="form-control" id="student_no" name="student_no" value="{{ old('student_no') }}" placeholder="2026-00001">
-                    <label for="student_no"><i class="bi bi-person-vcard me-1"></i> Student / scholar no. (optional)</label>
                 </div>
-                <div class="form-floating mb-3">
+                <div class="mb-3">
+                    <label class="form-label" for="email">Email address</label>
                     <input type="email" class="form-control @error('email') is-invalid @enderror" id="email" name="email" value="{{ old('email') }}" placeholder="you@ust.edu.ph" required>
-                    <label for="email"><i class="bi bi-envelope me-1"></i> Email</label>
                 </div>
-                <div class="input-group mb-1">
-                    <div class="form-floating">
-                        <input type="password" class="form-control @error('password') is-invalid @enderror" id="password" name="password" placeholder="Password" required minlength="8">
-                        <label for="password"><i class="bi bi-lock me-1"></i> Password</label>
+                <div class="row g-3 mb-4">
+                    <div class="col-sm-6">
+                        <label class="form-label" for="password">Password</label>
+                        <div class="input-group">
+                            <input type="password" class="form-control @error('password') is-invalid @enderror" id="password" name="password" required minlength="8">
+                            <button class="btn btn-white border toggle-pw" type="button" data-target="password" aria-label="Show password"><i class="bi bi-eye"></i></button>
+                        </div>
                     </div>
-                    <button class="btn btn-outline-secondary toggle-pw" type="button" data-target="password" aria-label="Show password"><i class="bi bi-eye"></i></button>
+                    <div class="col-sm-6">
+                        <label class="form-label" for="password_confirmation">Confirm password</label>
+                        <input type="password" class="form-control" id="password_confirmation" name="password_confirmation" required>
+                    </div>
+                    <div class="col-12 form-text mt-1">At least 8 characters, with both letters and numbers.</div>
                 </div>
-                <div class="form-text mb-3">At least 8 characters, with both letters and numbers.</div>
-                <div class="form-floating mb-4">
-                    <input type="password" class="form-control" id="password_confirmation" name="password_confirmation" placeholder="Confirm password" required>
-                    <label for="password_confirmation"><i class="bi bi-lock-fill me-1"></i> Confirm password</label>
-                </div>
-                <button class="btn btn-ust btn-lg w-100">Create account <i class="bi bi-arrow-right ms-1"></i></button>
+                <button class="btn btn-ust btn-lg w-100">Create account</button>
             </form>
 
-            <p class="text-center mt-4 mb-0">Already have an account? <a href="{{ route('login') }}" class="fw-bold">Log in</a></p>
+            <hr class="my-4">
+            <p class="text-center text-muted mb-0">Already have an account? <a href="{{ route('login') }}" class="fw-semibold">Sign in</a></p>
         </div>
     </div>
 </div>
