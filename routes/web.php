@@ -1,0 +1,35 @@
+<?php
+
+use App\Http\Controllers\AuthController;
+use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DtrEntryController;
+use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\UploadController;
+use Illuminate\Support\Facades\Route;
+
+Route::redirect('/', '/dashboard');
+
+Route::middleware('guest')->group(function () {
+    Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
+    Route::post('/login', [AuthController::class, 'login']);
+    Route::get('/register', [AuthController::class, 'showRegister'])->name('register');
+    Route::post('/register', [AuthController::class, 'register']);
+});
+
+Route::middleware('auth')->group(function () {
+    Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
+
+    Route::get('/dashboard', DashboardController::class)->name('dashboard');
+
+    Route::get('/dtr/new', [DtrEntryController::class, 'create'])->name('entries.create');
+    Route::post('/dtr', [DtrEntryController::class, 'store'])->name('entries.store');
+    Route::get('/dtr/{entry}/edit', [DtrEntryController::class, 'edit'])->name('entries.edit');
+    Route::put('/dtr/{entry}', [DtrEntryController::class, 'update'])->name('entries.update');
+    Route::delete('/dtr/{entry}', [DtrEntryController::class, 'destroy'])->name('entries.destroy');
+
+    Route::get('/uploads/{upload}', [UploadController::class, 'show'])->name('uploads.show');
+    Route::delete('/uploads/{upload}', [UploadController::class, 'destroy'])->name('uploads.destroy');
+
+    Route::get('/profile', [ProfileController::class, 'edit'])->name('profile');
+    Route::put('/profile', [ProfileController::class, 'update']);
+});
