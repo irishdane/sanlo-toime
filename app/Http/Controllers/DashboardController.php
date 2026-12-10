@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Support\DtrSummary;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 
 class DashboardController extends Controller
 {
@@ -11,12 +12,13 @@ class DashboardController extends Controller
     {
         $user = $request->user();
         $month = $request->query('month', now()->format('Y-m'));
-        if ($month !== 'all' && ! preg_match('/^\d{4}-\d{2}$/', $month)) {
+        if ($month !== 'all' && ! preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $month)) {
             $month = now()->format('Y-m');
         }
 
         $entries = $user->dtrEntries()
-            ->when($month !== 'all', fn ($q) => $q->where('date', 'like', $month.'%'))
+            // Works the same on SQLite (local) and MySQL/MariaDB (online).
+            ->when($month !== 'all', fn ($q) => $q->whereBetween('date', [$month.'-01', Carbon::createFromFormat('Y-m-d', $month.'-01')->endOfMonth()->toDateString()]))
             ->orderBy('date')
             ->get();
 

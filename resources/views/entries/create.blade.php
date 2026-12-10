@@ -321,10 +321,41 @@ function parseDtrText(text) {
     return found;
 }
 
+/**
+ * Phone photos are often 3–8 MB. Shrink to at most 2000 px on the long side as a JPEG
+ * (usually under 1 MB): still sharp enough to read, and saves space on the server.
+ */
+async function shrinkImage(file, maxSide = 2000, quality = 0.82) {
+    try {
+        const img = await createImageBitmap(file);
+        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+        if (scale === 1 && file.size <= 1.5 * 1024 * 1024) return file;
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+        const blob = await new Promise(r => canvas.toBlob(r, 'image/jpeg', quality));
+        if (!blob || blob.size >= file.size) return file;
+        return new File([blob], file.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' });
+    } catch {
+        return file; // unusual format: upload as is
+    }
+}
+const kb = (n) => n > 1024 * 1024 ? (n / 1024 / 1024).toFixed(1) + ' MB' : Math.round(n / 1024) + ' KB';
+
 $('scan').addEventListener('change', async (e) => {
-    const file = e.target.files[0];
+    let file = e.target.files[0];
     if (!file) return;
-    $('scan-name').textContent = file.name;
+
+    const original = file;
+    file = await shrinkImage(file);
+    if (file !== original) {
+        const dt = new DataTransfer(); dt.items.add(file);
+        e.target.files = dt.files; // the smaller photo is what gets uploaded
+    }
+    $('scan-name').textContent = file === original
+        ? `${file.name} (${kb(file.size)})`
+        : `${file.name} (${kb(original.size)} → ${kb(file.size)})`;
     $('scan-preview').src = URL.createObjectURL(file);
     $('scan-preview').classList.remove('d-none');
     $('ocr-progress').classList.remove('d-none');
