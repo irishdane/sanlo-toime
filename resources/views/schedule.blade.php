@@ -1,27 +1,45 @@
 @extends('layouts.app')
 @section('title', 'My schedule · Scholar DTR')
 
-@section('content')
-<div class="max-w-2xl">
-    <h1 class="text-2xl font-bold">{{ $firstTime ? 'Set up your duty schedule' : 'My weekly duty schedule' }}</h1>
-    <p class="text-sm text-slate-500 mb-5">
-        Tick the days you have duty and enter your time in and out for each. Your late and undertime minutes are counted against this.
-        If you have no duty, just leave every day unticked.
-    </p>
+@push('head')
+<style>
+    .day-row { transition: background .15s, opacity .15s; }
+    .day-row.off { background: #fafafa; }
+    .day-row.off .times { opacity: .45; }
+    .day-row .form-switch .form-check-input { width: 2.6em; height: 1.4em; cursor: pointer; }
+    .preset { border-radius: 50rem; }
+</style>
+@endpush
 
-    <form method="POST" action="{{ route('schedule.update') }}" class="bg-white rounded-xl border border-slate-200">
+@section('content')
+<div class="row justify-content-center">
+<div class="col-lg-8">
+    @if ($firstTime)
+        <div class="text-center mb-4">
+            <div class="display-6 mb-2">🗓️</div>
+            <h1 class="h3 mb-1">Let's set up your duty schedule</h1>
+            <p class="text-muted mb-0">Turn on the days you have duty and set your time in and out. Your lates and undertime are counted against this.</p>
+        </div>
+    @else
+        <h1 class="h3 mb-1"><i class="bi bi-calendar-week-fill text-ust me-1"></i> My weekly duty schedule</h1>
+        <p class="text-muted mb-4">Turn on the days you have duty and set your time in and out for each day.</p>
+    @endif
+
+    <form method="POST" action="{{ route('schedule.update') }}" class="card">
         @csrf @method('PUT')
 
-        <div class="p-4 border-b border-slate-100 flex flex-wrap gap-2 text-sm">
-            <span class="text-slate-500 self-center mr-1">Quick fill:</span>
-            <button type="button" data-preset="1,2,3,4,5" class="preset rounded-lg border border-slate-300 px-3 py-1.5 hover:bg-slate-50">Mon – Fri</button>
-            <button type="button" data-preset="1,2,3,4,5,6" class="preset rounded-lg border border-slate-300 px-3 py-1.5 hover:bg-slate-50">Mon – Sat</button>
-            <button type="button" data-preset="1,2,3,4,5,6,7" class="preset rounded-lg border border-slate-300 px-3 py-1.5 hover:bg-slate-50">Every day</button>
-            <button type="button" data-preset="" class="preset rounded-lg border border-slate-300 px-3 py-1.5 hover:bg-slate-50 text-rose-600">No duty</button>
-            <button type="button" id="copy-first" class="rounded-lg bg-brand-50 text-brand-700 border border-brand-100 px-3 py-1.5 font-medium hover:bg-brand-100">Same time for all duty days</button>
+        <div class="card-header py-3">
+            <div class="small text-muted fw-semibold mb-2"><i class="bi bi-lightning-charge-fill text-ust"></i> Quick fill</div>
+            <div class="d-flex flex-wrap gap-2">
+                <button type="button" data-preset="1,2,3,4,5" class="preset btn btn-sm btn-outline-ust">Mon – Fri</button>
+                <button type="button" data-preset="1,2,3,4,5,6" class="preset btn btn-sm btn-outline-ust">Mon – Sat</button>
+                <button type="button" data-preset="1,2,3,4,5,6,7" class="preset btn btn-sm btn-outline-ust">Every day</button>
+                <button type="button" data-preset="" class="preset btn btn-sm btn-outline-secondary">No duty</button>
+                <button type="button" id="copy-first" class="btn btn-sm btn-ust rounded-pill"><i class="bi bi-files me-1"></i> Same time for all duty days</button>
+            </div>
         </div>
 
-        <div class="divide-y divide-slate-100">
+        <ul class="list-group list-group-flush">
             @foreach ($days as $num => $name)
                 @php
                     $old = old("days.$num");
@@ -29,29 +47,36 @@
                     $in = $old['time_in'] ?? ($schedule[$num]['in'] ?? '');
                     $out = $old['time_out'] ?? ($schedule[$num]['out'] ?? '');
                 @endphp
-                <div class="day-row flex flex-wrap items-center gap-3 px-4 py-3" data-day="{{ $num }}">
-                    <label class="flex items-center gap-3 w-40 cursor-pointer">
-                        <input type="hidden" name="days[{{ $num }}][duty]" value="0">
-                        <input type="checkbox" name="days[{{ $num }}][duty]" value="1" class="duty h-5 w-5 accent-brand-600" @checked($isDuty)>
-                        <span class="font-medium">{{ $name }}</span>
-                    </label>
-                    <div class="times flex items-center gap-2">
-                        <input type="time" name="days[{{ $num }}][time_in]" value="{{ $in }}" class="t-in rounded-lg border border-slate-300 px-2 py-1.5 disabled:bg-slate-100 disabled:text-slate-400">
-                        <span class="text-slate-400">to</span>
-                        <input type="time" name="days[{{ $num }}][time_out]" value="{{ $out }}" class="t-out rounded-lg border border-slate-300 px-2 py-1.5 disabled:bg-slate-100 disabled:text-slate-400">
+                <li class="list-group-item day-row py-3" data-day="{{ $num }}">
+                    <div class="row g-2 align-items-center">
+                        <div class="col-8 col-sm-4">
+                            <div class="form-check form-switch d-flex align-items-center gap-2 mb-0">
+                                <input type="hidden" name="days[{{ $num }}][duty]" value="0">
+                                <input class="form-check-input duty mt-0" type="checkbox" role="switch" id="duty-{{ $num }}" name="days[{{ $num }}][duty]" value="1" @checked($isDuty)>
+                                <label class="form-check-label fw-bold" for="duty-{{ $num }}">{{ $name }}</label>
+                            </div>
+                        </div>
+                        <div class="col-12 col-sm-6 times order-last order-sm-0">
+                            <div class="input-group input-group-sm">
+                                <input type="time" name="days[{{ $num }}][time_in]" value="{{ $in }}" class="form-control t-in @error("days.$num.time_in") is-invalid @enderror" aria-label="{{ $name }} time in">
+                                <span class="input-group-text">to</span>
+                                <input type="time" name="days[{{ $num }}][time_out]" value="{{ $out }}" class="form-control t-out @error("days.$num.time_out") is-invalid @enderror" aria-label="{{ $name }} time out">
+                            </div>
+                        </div>
+                        <div class="col-4 col-sm-2 text-end"><span class="hours small text-muted"></span></div>
                     </div>
-                    <span class="hours text-xs text-slate-500 ml-auto"></span>
-                </div>
+                </li>
             @endforeach
-        </div>
+        </ul>
 
-        <div class="p-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
-            <span id="total" class="text-sm text-slate-600"></span>
-            <button class="rounded-lg bg-brand-600 hover:bg-brand-700 text-white px-5 py-2 font-semibold">
-                {{ $firstTime ? 'Save and continue' : 'Save schedule' }}
+        <div class="card-footer bg-white d-flex flex-wrap justify-content-between align-items-center gap-2 py-3">
+            <span id="total" class="fw-semibold"></span>
+            <button class="btn btn-ust btn-lg px-4">
+                {{ $firstTime ? 'Save and continue' : 'Save schedule' }} <i class="bi bi-arrow-right ms-1"></i>
             </button>
         </div>
     </form>
+</div>
 </div>
 @endsection
 
@@ -73,12 +98,12 @@ function refresh() {
     for (const r of rows) {
         const p = parts(r);
         p.tin.disabled = p.tout.disabled = !p.duty.checked;
-        r.classList.toggle('opacity-60', !p.duty.checked);
+        r.classList.toggle('off', !p.duty.checked);
         const a = toMin(p.tin.value), b = toMin(p.tout.value);
         if (!p.duty.checked) { p.hours.textContent = 'No duty'; continue; }
         days++;
         if (a !== null && b !== null && b > a) { p.hours.textContent = hm(b - a); total += b - a; }
-        else p.hours.innerHTML = '<span class="text-rose-600">check times</span>';
+        else p.hours.innerHTML = '<span class="text-danger fw-semibold">check times</span>';
     }
     document.getElementById('total').textContent = days
         ? `${days} duty day${days > 1 ? 's' : ''} · ${hm(total)} per week`

@@ -4,91 +4,112 @@
 @push('head')
     {{-- Free in-browser OCR used to read photos/scans of the DTR --}}
     <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+    <style>
+        .day-card { border-left: 4px solid #e9ecef; }
+        .day-card.is-late { border-left-color: #F08C00; background: #FFFAF0; }
+        .day-card.is-absent { border-left-color: #DC3545; background: #FFF7F8; }
+        .day-card .form-label { font-size: .72rem; text-transform: uppercase; letter-spacing: .03em; color: #6c757d; font-weight: 700; margin-bottom: .15rem; }
+        .scan-drop { border: 2px dashed var(--ust-gold); border-radius: 1rem; background: var(--ust-gold-soft); cursor: pointer; transition: background .15s; }
+        .scan-drop:hover { background: #FFEDB3; }
+        #scan-preview { max-height: 220px; object-fit: contain; }
+    </style>
 @endpush
 
 @section('content')
-<div class="flex flex-wrap items-end justify-between gap-3 mb-5">
-    <div>
-        <h1 class="text-2xl font-bold">Add DTR</h1>
-        <p class="text-sm text-slate-500">Type your days, or scan a photo of your DTR and check what was read. Days you already saved get updated.</p>
-    </div>
+<div class="mb-4">
+    <h1 class="h3 mb-1"><i class="bi bi-plus-circle-fill text-ust me-1"></i> Add your DTR</h1>
+    <p class="text-muted mb-0">Type your days or scan a photo of your DTR, check them, then save. Days you already saved will be updated.</p>
 </div>
 
 <form id="dtr-form" method="POST" action="{{ route('entries.store') }}" enctype="multipart/form-data">
     @csrf
 
-    <div class="grid lg:grid-cols-3 gap-4 mb-4">
-        {{-- Step 1: month + manual helpers --}}
-        <section class="bg-white rounded-xl border border-slate-200 p-4">
-            <h2 class="font-semibold mb-2">1 · Choose the month</h2>
-            <input type="month" id="month" value="{{ now()->format('Y-m') }}" class="w-full rounded-lg border border-slate-300 px-3 py-2 mb-3">
-            <div class="flex flex-wrap gap-2">
-                <button type="button" id="fill-weekdays" class="rounded-lg bg-brand-50 text-brand-700 border border-brand-100 px-3 py-1.5 text-sm font-medium hover:bg-brand-100">Fill my duty days</button>
-                <button type="button" id="add-row" class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-50">+ Add one day</button>
-                <button type="button" id="clear-rows" class="rounded-lg border border-slate-300 px-3 py-1.5 text-sm text-rose-600 hover:bg-rose-50">Clear</button>
-            </div>
-            <div class="text-xs text-slate-500 mt-3">
-                <div class="flex justify-between"><span class="font-medium text-slate-600">My duty schedule</span><a class="text-brand-600" href="{{ route('schedule.edit') }}">change</a></div>
-                @forelse ($user->dutySchedules as $d)
-                    <div>{{ substr(\App\Models\DutySchedule::DAYS[$d->day], 0, 3) }} · {{ $d->time_in }}–{{ $d->time_out }}</div>
-                @empty
-                    <div>No duty days set — rows start without a schedule.</div>
-                @endforelse
-            </div>
-        </section>
-
-        {{-- Step 2: scan --}}
-        <section class="bg-white rounded-xl border border-slate-200 p-4 lg:col-span-2">
-            <h2 class="font-semibold mb-2">2 · Scan your DTR <span class="text-slate-400 font-normal text-sm">(optional)</span></h2>
-            <div class="flex flex-col sm:flex-row gap-4">
-                <div class="flex-1">
-                    <input type="file" name="scan" id="scan" accept="image/*" capture="environment"
-                           class="block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-brand-600 file:text-white file:px-3 file:py-2 file:font-medium">
-                    <p class="text-xs text-slate-500 mt-2">Tips: take the photo straight on, good lighting, whole sheet in frame. Each line should start with the day number (1–31) followed by the times. The scan is saved with your record.</p>
-                    <div id="ocr-progress" class="hidden mt-3">
-                        <div class="h-2 bg-slate-100 rounded"><div id="ocr-bar" class="h-2 bg-brand-500 rounded transition-all" style="width:0%"></div></div>
-                        <p id="ocr-status" class="text-xs text-slate-500 mt-1">Reading…</p>
+    <div class="row g-3 mb-3">
+        {{-- Step 1 --}}
+        <div class="col-lg-4">
+            <div class="card h-100">
+                <div class="card-body">
+                    <h2 class="h6 d-flex align-items-center gap-2 mb-3"><span class="step-num">1</span> Choose the month</h2>
+                    <input type="month" id="month" value="{{ now()->format('Y-m') }}" class="form-control form-control-lg mb-3" aria-label="Month">
+                    <div class="d-grid gap-2">
+                        <button type="button" id="fill-weekdays" class="btn btn-ust"><i class="bi bi-magic me-1"></i> Fill my duty days</button>
+                        <div class="d-flex gap-2">
+                            <button type="button" id="add-row" class="btn btn-outline-ust flex-fill"><i class="bi bi-plus-lg"></i> Add one day</button>
+                            <button type="button" id="clear-rows" class="btn btn-outline-danger" title="Clear all rows"><i class="bi bi-eraser"></i> Clear</button>
+                        </div>
                     </div>
-                    <details id="ocr-raw-wrap" class="hidden mt-3 text-xs">
-                        <summary class="cursor-pointer text-slate-500">Show text read from the image</summary>
-                        <pre id="ocr-raw" class="mt-2 bg-slate-50 p-2 rounded max-h-48 overflow-auto whitespace-pre-wrap"></pre>
-                    </details>
+                    <div class="bg-ust-soft rounded-3 p-3 mt-3 small">
+                        <div class="d-flex justify-content-between mb-1">
+                            <span class="fw-bold"><i class="bi bi-calendar-week me-1"></i> My duty schedule</span>
+                            <a href="{{ route('schedule.edit') }}">change</a>
+                        </div>
+                        @forelse ($user->dutySchedules as $d)
+                            <div class="d-flex justify-content-between"><span>{{ \App\Models\DutySchedule::DAYS[$d->day] }}</span><span>{{ $d->time_in }} – {{ $d->time_out }}</span></div>
+                        @empty
+                            <div class="text-muted">No duty days set. Rows start without a schedule.</div>
+                        @endforelse
+                    </div>
                 </div>
-                <img id="scan-preview" class="hidden sm:w-48 max-h-64 object-contain rounded border border-slate-200" alt="DTR preview">
             </div>
-        </section>
+        </div>
+
+        {{-- Step 2 --}}
+        <div class="col-lg-8">
+            <div class="card h-100">
+                <div class="card-body">
+                    <h2 class="h6 d-flex align-items-center gap-2 mb-3"><span class="step-num">2</span> Scan your DTR <span class="text-muted fw-normal small">(optional)</span></h2>
+                    <div class="row g-3 align-items-center">
+                        <div class="col-md">
+                            <label for="scan" class="scan-drop d-block text-center p-4 mb-0">
+                                <i class="bi bi-camera-fill fs-1 text-ust d-block"></i>
+                                <span class="fw-bold d-block">Take a photo or choose an image</span>
+                                <span class="small text-muted">JPG or PNG, up to 10 MB</span>
+                                <span id="scan-name" class="d-block small fw-semibold mt-1"></span>
+                            </label>
+                            <input type="file" name="scan" id="scan" accept="image/*" capture="environment" class="d-none">
+                            <div class="small text-muted mt-2"><i class="bi bi-lightbulb text-ust"></i> Take the photo straight on, in good light, with the whole sheet showing. Each line should start with the day number followed by the times.</div>
+
+                            <div id="ocr-progress" class="d-none mt-3">
+                                <div class="progress" style="height: 10px"><div id="ocr-bar" class="progress-bar progress-bar-striped progress-bar-animated bg-ust" style="width: 0%"></div></div>
+                                <div id="ocr-status" class="small text-muted mt-1">Reading…</div>
+                            </div>
+                            <details id="ocr-raw-wrap" class="d-none mt-2 small">
+                                <summary class="text-muted">Show text read from the image</summary>
+                                <pre id="ocr-raw" class="bg-light p-2 rounded mt-2 mb-0" style="max-height: 12rem; white-space: pre-wrap"></pre>
+                            </details>
+                        </div>
+                        <div class="col-md-4 text-center">
+                            <img id="scan-preview" class="d-none img-fluid rounded border" alt="Preview of your DTR">
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
     </div>
 
-    {{-- Step 3: review --}}
-    <section class="bg-white rounded-xl border border-slate-200">
-        <div class="flex flex-wrap items-center justify-between gap-2 p-4 border-b border-slate-100">
-            <h2 class="font-semibold">3 · Review &amp; save <span id="row-count" class="text-slate-400 font-normal text-sm"></span></h2>
-            <div id="live-summary" class="text-sm text-slate-600"></div>
+    {{-- Step 3 --}}
+    <div class="card">
+        <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2 py-3">
+            <h2 class="h6 d-flex align-items-center gap-2 mb-0"><span class="step-num">3</span> Check &amp; save <span id="row-count" class="text-muted fw-normal small"></span></h2>
+            <div id="live-summary" class="small"></div>
         </div>
-        <div class="overflow-x-auto">
-            <table class="w-full text-sm">
-                <thead class="bg-slate-50 text-slate-500 text-xs uppercase">
-                    <tr>
-                        <th class="text-left p-2">Date</th>
-                        <th class="text-left p-2">Status</th>
-                        <th class="text-left p-2">Sched in</th>
-                        <th class="text-left p-2">Sched out</th>
-                        <th class="text-left p-2">Time in</th>
-                        <th class="text-left p-2">Time out</th>
-                        <th class="text-left p-2">Late (min)</th>
-                        <th class="text-left p-2">Remarks</th>
-                        <th class="p-2"></th>
-                    </tr>
-                </thead>
-                <tbody id="rows"></tbody>
-            </table>
+        <div class="card-body pb-0">
+            <div class="alert alert-light border small py-2 mb-3">
+                <i class="bi bi-info-circle text-ust"></i>
+                For <strong>swapped</strong> or <strong>changed</strong> days, enter that day's schedule (the yellow boxes) so late minutes are counted right.
+                No time in? You can type the late minutes yourself.
+            </div>
+            <div id="rows" class="d-grid gap-2"></div>
+            <div id="empty" class="text-center text-muted py-5 empty-state">
+                <i class="bi bi-calendar2-plus d-block mb-2"></i>
+                No days yet. Click <strong>Fill my duty days</strong>, <strong>Add one day</strong>, or scan your DTR.
+            </div>
         </div>
-        <p class="px-4 pt-2 text-xs text-slate-500">For <b>swapped</b> or <b>changed</b> days, enter that day’s schedule (yellow boxes) so late minutes are counted correctly. If you have no time in, you can type the late minutes directly.</p>
-        <p id="empty" class="p-6 text-center text-slate-400 text-sm">No days yet — click “Fill my duty days”, “Add one day”, or scan your DTR.</p>
-        <div class="p-4 border-t border-slate-100 flex justify-end">
-            <button class="rounded-lg bg-brand-600 hover:bg-brand-700 text-white px-5 py-2 font-semibold">Save DTR</button>
+        <div class="card-footer bg-white d-flex justify-content-between align-items-center py-3">
+            <a href="{{ route('dashboard') }}" class="btn btn-link text-muted">Cancel</a>
+            <button class="btn btn-ust btn-lg px-4"><i class="bi bi-check2-circle me-1"></i> Save DTR</button>
         </div>
-    </section>
+    </div>
 </form>
 @endsection
 
@@ -141,34 +162,64 @@ function render() {
         const absent = r.status === 'absent';
         const computed = toMin(r.sched_in) !== null && toMin(r.time_in) !== null;
         const late = lateOf(r);
-        const day = new Date(r.date + 'T00:00').toLocaleDateString('en', { weekday: 'short' });
+        const day = new Date(r.date + 'T00:00').toLocaleDateString('en', { weekday: 'long' });
         const opt = Object.entries(STATUSES).map(([k, v]) => `<option value="${k}" ${k === r.status ? 'selected' : ''}>${v}</option>`).join('');
-        const inp = (f, type = 'time', dis = false, cls = '') =>
-            `<input type="${type}" name="rows[${i}][${f}]" value="${esc(r[f])}" data-i="${i}" data-f="${f}" ${dis ? 'disabled' : ''}
-                class="rounded border border-slate-300 px-2 py-1 ${cls} disabled:bg-slate-100 disabled:text-slate-400">`;
-        return `<tr class="border-t border-slate-100 ${absent ? 'bg-rose-50/60' : late > 0 ? 'bg-amber-50/60' : ''}">
-            <td class="p-2 whitespace-nowrap">${inp('date', 'date')} <span class="text-xs text-slate-400">${day}</span></td>
-            <td class="p-2"><select name="rows[${i}][status]" data-i="${i}" data-f="status" class="rounded border border-slate-300 px-2 py-1">${opt}</select></td>
-            <td class="p-2">${inp('sched_in', 'time', absent, !absent && !r.sched_in ? 'border-amber-400 bg-amber-50' : '')}</td>
-            <td class="p-2">${inp('sched_out', 'time', absent, !absent && !r.sched_out ? 'border-amber-400 bg-amber-50' : '')}</td>
-            <td class="p-2">${inp('time_in', 'time', absent)}</td>
-            <td class="p-2">${inp('time_out', 'time', absent)}</td>
-            <td class="p-2 whitespace-nowrap">${computed || absent
-                ? `<input type="hidden" name="rows[${i}][late_minutes]" value=""><span class="font-semibold ${late ? 'text-amber-600' : 'text-emerald-600'}">${absent ? '—' : late ? late + ' min' : 'On time'}</span>`
-                : inp('late_minutes', 'number', false, 'w-20')}</td>
-            <td class="p-2">${inp('remarks', 'text', false, 'w-40')}</td>
-            <td class="p-2"><button type="button" data-del="${i}" class="text-slate-400 hover:text-rose-600" title="Remove">✕</button></td>
-        </tr>`;
+        const inp = (f, type = 'time', dis = false, cls = '', extra = '') =>
+            `<input type="${type}" name="rows[${i}][${f}]" value="${esc(r[f])}" data-i="${i}" data-f="${f}" ${dis ? 'disabled' : ''} ${extra}
+                class="form-control form-control-sm ${cls}">`;
+        const needs = (f) => !absent && !r[f] ? 'needs-input' : '';
+        const lateCell = absent
+            ? `<span class="badge rounded-pill badge-absent">Absent</span>`
+            : computed
+                ? (late ? `<span class="fw-bold text-late"><i class="bi bi-alarm"></i> ${late} min late</span>`
+                        : `<span class="text-success fw-semibold"><i class="bi bi-check-circle-fill"></i> On time</span>`)
+                : inp('late_minutes', 'number', false, '', 'min="0" placeholder="min" style="max-width:6rem"');
+
+        return `<div class="card day-card ${absent ? 'is-absent' : late > 0 ? 'is-late' : ''}">
+            <div class="card-body py-2 px-3">
+                <div class="row g-2 align-items-end">
+                    <div class="col-6 col-md-3">
+                        <label class="form-label">${day}</label>${inp('date', 'date')}
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <label class="form-label">Status</label>
+                        <select name="rows[${i}][status]" data-i="${i}" data-f="status" class="form-select form-select-sm">${opt}</select>
+                    </div>
+                    <div class="col-12 col-md-6">
+                        <label class="form-label">Schedule</label>
+                        <div class="input-group input-group-sm">${inp('sched_in', 'time', absent, needs('sched_in'))}<span class="input-group-text">to</span>${inp('sched_out', 'time', absent, needs('sched_out'))}</div>
+                    </div>
+                    <div class="col-12 col-md-6">
+                        <label class="form-label">Actual time in / out</label>
+                        <div class="input-group input-group-sm">${inp('time_in', 'time', absent)}<span class="input-group-text">to</span>${inp('time_out', 'time', absent)}</div>
+                    </div>
+                    <div class="col-4 col-md-2 text-nowrap">
+                        <label class="form-label">Late</label>
+                        <div class="small" style="min-height:31px; display:flex; align-items:center">
+                            ${computed || absent ? `<input type="hidden" name="rows[${i}][late_minutes]" value="">` : ''}${lateCell}
+                        </div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <label class="form-label">Remarks</label>${inp('remarks', 'text', false, '', 'placeholder="optional"')}
+                    </div>
+                    <div class="col-2 col-md-1 text-end">
+                        <button type="button" data-del="${i}" class="btn btn-sm btn-light border text-danger" title="Remove this day"><i class="bi bi-trash" data-del="${i}"></i></button>
+                    </div>
+                </div>
+            </div>
+        </div>`;
     }).join('');
 
-    $('empty').classList.toggle('hidden', rows.length > 0);
+    $('empty').classList.toggle('d-none', rows.length > 0);
     $('row-count').textContent = rows.length ? `(${rows.length} day${rows.length > 1 ? 's' : ''})` : '';
 
     const present = rows.filter(r => r.status !== 'absent');
     const lateRows = present.filter(r => lateOf(r) > 0);
     const lateMin = lateRows.reduce((s, r) => s + lateOf(r), 0);
     $('live-summary').innerHTML = rows.length
-        ? `Present <b>${present.length}</b> · Absent <b>${rows.length - present.length}</b> · Late <b>${lateRows.length}</b> day(s), <b>${lateMin}</b> min`
+        ? `<span class="badge rounded-pill badge-regular">Present ${present.length}</span>
+           <span class="badge rounded-pill badge-absent">Absent ${rows.length - present.length}</span>
+           <span class="badge rounded-pill" style="background:#FFE8D9;color:#D9480F">Late ${lateRows.length} day(s) · ${lateMin} min</span>`
         : '';
 }
 
@@ -272,9 +323,10 @@ function parseDtrText(text) {
 $('scan').addEventListener('change', async (e) => {
     const file = e.target.files[0];
     if (!file) return;
+    $('scan-name').textContent = file.name;
     $('scan-preview').src = URL.createObjectURL(file);
-    $('scan-preview').classList.remove('hidden');
-    $('ocr-progress').classList.remove('hidden');
+    $('scan-preview').classList.remove('d-none');
+    $('ocr-progress').classList.remove('d-none');
     $('ocr-status').textContent = 'Loading reader…';
     $('ocr-bar').style.width = '0%';
 
@@ -288,7 +340,7 @@ $('scan').addEventListener('change', async (e) => {
             },
         });
         $('ocr-raw').textContent = data.text;
-        $('ocr-raw-wrap').classList.remove('hidden');
+        $('ocr-raw-wrap').classList.remove('d-none');
         const parsed = parseDtrText(data.text);
         parsed.forEach(upsert);
         render();

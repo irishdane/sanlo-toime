@@ -1,43 +1,59 @@
 @extends('layouts.app')
 @section('title', 'Edit entry · Scholar DTR')
 @section('content')
-<div class="max-w-lg bg-white rounded-xl shadow-sm border border-slate-200 p-6">
-    <h1 class="text-lg font-bold mb-4">Edit {{ $entry->dateCarbon()->format('D, M j, Y') }}</h1>
-    <form method="POST" action="{{ route('entries.update', $entry) }}" class="space-y-4">@csrf @method('PUT')
-        <div class="grid grid-cols-2 gap-3">
-            <label class="block text-sm">Date
-                <input type="date" name="date" value="{{ old('date', $entry->date) }}" required class="mt-1 w-full rounded-lg border-slate-300 border px-3 py-2">
-            </label>
-            <label class="block text-sm">Status
-                <select name="status" class="mt-1 w-full rounded-lg border-slate-300 border px-3 py-2">
-                    @foreach ($statuses as $key => $label)
-                        <option value="{{ $key }}" @selected(old('status', $entry->status) === $key)>{{ $label }}</option>
-                    @endforeach
-                </select>
-            </label>
-            <label class="block text-sm">Scheduled in
-                <input type="time" name="sched_in" value="{{ old('sched_in', $entry->sched_in) }}" class="mt-1 w-full rounded-lg border-slate-300 border px-3 py-2">
-            </label>
-            <label class="block text-sm">Scheduled out
-                <input type="time" name="sched_out" value="{{ old('sched_out', $entry->sched_out) }}" class="mt-1 w-full rounded-lg border-slate-300 border px-3 py-2">
-            </label>
-            <label class="block text-sm">Actual time in
-                <input type="time" name="time_in" value="{{ old('time_in', $entry->time_in) }}" class="mt-1 w-full rounded-lg border-slate-300 border px-3 py-2">
-            </label>
-            <label class="block text-sm">Actual time out
-                <input type="time" name="time_out" value="{{ old('time_out', $entry->time_out) }}" class="mt-1 w-full rounded-lg border-slate-300 border px-3 py-2">
-            </label>
+<div class="row justify-content-center">
+<div class="col-lg-7">
+    <a href="{{ route('dashboard', ['month' => substr($entry->date, 0, 7)]) }}" class="text-muted small"><i class="bi bi-arrow-left"></i> Back to summary</a>
+    <h1 class="h3 mt-2 mb-4"><i class="bi bi-pencil-square text-ust me-1"></i> Edit {{ $entry->dateCarbon()->format('l, F j, Y') }}</h1>
+
+    <form method="POST" action="{{ route('entries.update', $entry) }}" class="card">
+        @csrf @method('PUT')
+        <div class="card-body p-4">
+            <div class="row g-3">
+                <div class="col-sm-6">
+                    <label class="form-label fw-semibold" for="date">Date</label>
+                    <input type="date" id="date" name="date" value="{{ old('date', $entry->date) }}" required class="form-control">
+                </div>
+                <div class="col-sm-6">
+                    <label class="form-label fw-semibold" for="status">Status</label>
+                    <select id="status" name="status" class="form-select">
+                        @foreach ($statuses as $key => $label)
+                            <option value="{{ $key }}" @selected(old('status', $entry->status) === $key)>{{ $label }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="col-sm-6">
+                    <label class="form-label fw-semibold"><i class="bi bi-calendar-event text-ust"></i> Scheduled time</label>
+                    <div class="input-group">
+                        <input type="time" name="sched_in" value="{{ old('sched_in', $entry->sched_in) }}" class="form-control" aria-label="Scheduled in">
+                        <span class="input-group-text">to</span>
+                        <input type="time" name="sched_out" value="{{ old('sched_out', $entry->sched_out) }}" class="form-control" aria-label="Scheduled out">
+                    </div>
+                </div>
+                <div class="col-sm-6">
+                    <label class="form-label fw-semibold"><i class="bi bi-clock text-ust"></i> Actual time</label>
+                    <div class="input-group">
+                        <input type="time" name="time_in" value="{{ old('time_in', $entry->time_in) }}" class="form-control" aria-label="Actual time in">
+                        <span class="input-group-text">to</span>
+                        <input type="time" name="time_out" value="{{ old('time_out', $entry->time_out) }}" class="form-control" aria-label="Actual time out">
+                    </div>
+                </div>
+                <div class="col-sm-6">
+                    <label class="form-label fw-semibold" for="late_minutes">Late minutes</label>
+                    <input type="number" min="0" id="late_minutes" name="late_minutes" value="{{ old('late_minutes', $entry->late_minutes) }}" class="form-control">
+                    <div class="form-text">Counted automatically when there's a time in. Only type it if there isn't.</div>
+                </div>
+                <div class="col-sm-6">
+                    <label class="form-label fw-semibold" for="remarks">Remarks</label>
+                    <input id="remarks" name="remarks" value="{{ old('remarks', $entry->remarks) }}" placeholder="e.g. swapped with Juan" class="form-control">
+                </div>
+            </div>
         </div>
-        <label class="block text-sm">Late minutes <span class="text-slate-400">(only used when there is no time in — otherwise computed)</span>
-            <input type="number" min="0" name="late_minutes" value="{{ old('late_minutes', $entry->late_minutes) }}" class="mt-1 w-full rounded-lg border-slate-300 border px-3 py-2">
-        </label>
-        <label class="block text-sm">Remarks
-            <input name="remarks" value="{{ old('remarks', $entry->remarks) }}" placeholder="e.g. swapped with Juan, class conflict" class="mt-1 w-full rounded-lg border-slate-300 border px-3 py-2">
-        </label>
-        <div class="flex gap-2">
-            <button class="rounded-lg bg-brand-600 hover:bg-brand-700 text-white px-4 py-2 font-semibold">Save</button>
-            <a href="{{ route('dashboard', ['month' => substr($entry->date, 0, 7)]) }}" class="rounded-lg border border-slate-300 px-4 py-2">Cancel</a>
+        <div class="card-footer bg-white d-flex justify-content-end gap-2 py-3">
+            <a href="{{ route('dashboard', ['month' => substr($entry->date, 0, 7)]) }}" class="btn btn-light border">Cancel</a>
+            <button class="btn btn-ust px-4"><i class="bi bi-check2 me-1"></i> Save changes</button>
         </div>
     </form>
+</div>
 </div>
 @endsection
