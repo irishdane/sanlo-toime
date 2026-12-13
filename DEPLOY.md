@@ -114,6 +114,33 @@ bash deploy.sh
 `deploy.sh` briefly shows a maintenance page, pulls the new code, installs packages,
 updates the database, refreshes the caches, and brings the site back.
 
+## Turn on the AI reader for handwritten DTRs (free)
+
+Without this, the scan button uses a basic reader that only handles printed text.
+With it, photos are read by Google Gemini, which can read handwriting.
+
+1. Go to **https://aistudio.google.com/apikey**, sign in with a Google account, and click
+   **Create API key**. Keep the key private: anyone with it can use your free quota.
+2. In the SSH terminal, add it to `.env`. The key shows while you type, then the screen clears:
+
+   ```bash
+   cd ~/www/scholar_dtr
+   sed -i '/^GEMINI_API_KEY=/d' .env; read -rp 'Gemini API key: ' K; printf "GEMINI_API_KEY='%s'\n" "$K" >> .env; unset K; clear
+   bash deploy.sh
+   ```
+
+3. Check it: open **Add DTR**. The tip under the photo box should say
+   *"Handwriting is read automatically"*.
+
+Good to know:
+- **Free tier:** Google may use the uploaded photos to improve its products. Tell scholars this,
+  or cover names before the photo is taken if that matters to your group.
+- Each scholar can do **10 AI reads per day** (`GEMINI_DAILY_LIMIT_PER_USER` in `.env`), which protects the free quota.
+- If Google is busy or the free limit is reached, the page says so and falls back to the basic reader.
+  Scholars can always type the days.
+- If Google retires the model, set `GEMINI_MODEL=` in `.env` to a current free model
+  (see aistudio.google.com/docs/models), then run `php artisan optimize`.
+
 ## Backups
 
 The Free plan keeps backups for 3 days. Once a month, also download a copy yourself:

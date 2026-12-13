@@ -4,9 +4,12 @@ namespace App\Http\Controllers;
 
 use App\Models\DtrEntry;
 use App\Models\DtrUpload;
+use App\Services\DtrReader;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\Rule;
+use RuntimeException;
 
 class DtrEntryController extends Controller
 {
@@ -30,7 +33,38 @@ class DtrEntryController extends Controller
         return view('entries.create', [
             'user' => $request->user(),
             'statuses' => DtrEntry::STATUSES,
+            'aiReader' => DtrReader::configured(),
         ]);
+    }
+
+    /**
+     * Reads a DTR photo with the AI reader and returns rows for the scholar to review.
+     * Nothing is saved here; the photo is only stored when the form is submitted.
+     */
+    public function read(Request $request, DtrReader $reader)
+    {
+        if (! DtrReader::configured()) {
+            return response()->json(['message' => 'The AI reader is not set up.', 'fallback' => true], 503);
+        }
+
+        $request->validate([
+            'image' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:10240'],
+        ]);
+
+        // Protect the free daily quota: a few reads per scholar per day is plenty for a monthly sheet.
+        $key = 'dtr-read:'.$request->user()->id;
+        $limit = (int) config('services.gemini.daily_limit', 10);
+        if (RateLimiter::tooManyAttempts($key, $limit)) {
+            return response()->json(['message' => "You've used today's {$limit} AI reads. Try again tomorrow, or type the days."], 429);
+        }
+        RateLimiter::hit($key, 86400);
+
+        $file = $request->file('image');
+        try {
+            return response()->json($reader->read($file->get(), $file->getMimeType()));
+        } catch (RuntimeException $e) {
+            return response()->json(['message' => $e->getMessage()], 502);
+        }
     }
 
     /** Saves a whole batch of rows (typed or read from a scan). Existing dates are overwritten. */
@@ -112,7 +146,7 @@ class DtrEntryController extends Controller
         $row = array_intersect_key($row, array_flip([
             'date', 'status', 'sched_in', 'sched_out', 'time_in', 'time_out', 'late_minutes', 'remarks',
         ]));
-        if (($row['status'] ?? null) === 'absent') {
+        if (in_array($row['status'] ?? null, DtrEntry::NO_TIME_STATUSES, true)) {
             $row['time_in'] = $row['time_out'] = null;
         }
         $row['late_minutes'] = ($row['late_minutes'] ?? '') === '' ? 0 : (int) $row['late_minutes'];

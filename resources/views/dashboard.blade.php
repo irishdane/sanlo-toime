@@ -20,7 +20,7 @@
     $attendance = $s['total_days'] ? round($s['present'] / $s['total_days'] * 100) : null;
 
     $cards = [
-        ['Days present', $s['present'], 'of '.$s['total_days'].' recorded', 'bi-person-check', '#FFF6DA', '#9E6C00'],
+        ['Days present', $s['present'], 'of '.$s['total_days'].' duty days'.($s['holiday'] ? ' · '.$s['holiday'].' holiday' : ''), 'bi-person-check', '#FFF6DA', '#9E6C00'],
         ['Regular schedule', $s['regular'], $s['regular_on_time'].' on time', 'bi-calendar-check', '#E7F6EC', '#1E7B45'],
         ['Swapped', $s['swap'], $s['swap'] == 1 ? 'day' : 'days', 'bi-arrow-left-right', '#EFEAFB', '#5A3FB0'],
         ['Change of schedule', $s['change_sched'], $s['change_sched'] == 1 ? 'day' : 'days', 'bi-shuffle', '#E3F1FA', '#0B6A92'],
@@ -152,7 +152,7 @@
                         <td>{{ $e->time_out ?? '—' }}</td>
                         <td class="text-end text-nowrap">
                             @if ($e->late_minutes)<span class="fw-semibold text-late">{{ $e->late_minutes }} min</span>
-                            @elseif ($e->status !== 'absent')<span class="text-success small"><i class="bi bi-check-circle"></i> On time</span>
+                            @elseif (! in_array($e->status, ['absent', 'holiday']))<span class="text-success small"><i class="bi bi-check-circle"></i> On time</span>
                             @else<span class="text-muted">—</span>@endif
                         </td>
                         <td class="text-end text-nowrap">{!! $e->undertime_minutes ? '<span class="text-late">'.$e->undertime_minutes.' min</span>' : '<span class="text-muted">—</span>' !!}</td>

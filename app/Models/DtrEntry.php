@@ -13,7 +13,11 @@ class DtrEntry extends Model
         'swap' => 'Swapped schedule',
         'change_sched' => 'Change of schedule',
         'absent' => 'Absent',
+        'holiday' => 'Holiday / no duty',
     ];
+
+    /** Days with no times on purpose: nothing to compute. */
+    public const NO_TIME_STATUSES = ['absent', 'holiday'];
 
     protected $fillable = [
         'user_id', 'dtr_upload_id', 'date', 'status',
@@ -38,7 +42,7 @@ class DtrEntry extends Model
 
     public function computeMinutes(): void
     {
-        if ($this->status === 'absent') {
+        if (in_array($this->status, self::NO_TIME_STATUSES, true)) {
             $this->late_minutes = 0;
             $this->undertime_minutes = 0;
             $this->minutes_rendered = 0;

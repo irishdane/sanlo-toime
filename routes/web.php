@@ -34,6 +34,7 @@ Route::middleware(['auth', 'schedule.set'])->group(function () {
 
     Route::get('/dtr/new', [DtrEntryController::class, 'create'])->name('entries.create');
     Route::post('/dtr', [DtrEntryController::class, 'store'])->name('entries.store');
+    Route::post('/dtr/read', [DtrEntryController::class, 'read'])->name('entries.read')->middleware('throttle:6,1');
     Route::get('/dtr/{entry}/edit', [DtrEntryController::class, 'edit'])->name('entries.edit');
     Route::put('/dtr/{entry}', [DtrEntryController::class, 'update'])->name('entries.update');
     Route::delete('/dtr/{entry}', [DtrEntryController::class, 'destroy'])->name('entries.destroy');

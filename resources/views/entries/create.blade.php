@@ -8,6 +8,7 @@
         .day-card { border-left: 4px solid #e9ecef; }
         .day-card.is-late { border-left-color: #F08C00; background: #FFFAF0; }
         .day-card.is-absent { border-left-color: #DC3545; background: #FFF7F8; }
+        .day-card.is-holiday { border-left-color: #9CA3AF; background: #F8F9FA; }
         .day-card .form-label { font-size: .72rem; text-transform: uppercase; letter-spacing: .03em; color: #6c757d; font-weight: 700; margin-bottom: .15rem; }
         .scan-drop { border: 2px dashed var(--ust-gold); border-radius: 1rem; background: var(--ust-gold-soft); cursor: pointer; transition: background .15s; }
         .scan-drop:hover { background: #FFEDB3; }
@@ -68,7 +69,9 @@
                                 <span id="scan-name" class="d-block small fw-semibold mt-1"></span>
                             </label>
                             <input type="file" name="scan" id="scan" accept="image/*" capture="environment" class="d-none">
-                            <div class="small text-muted mt-2"><i class="bi bi-lightbulb text-ust"></i> Take the photo straight on, in good light, with the whole sheet showing. Each line should start with the day number followed by the times.</div>
+                            <div class="small text-muted mt-2"><i class="bi bi-lightbulb text-ust"></i> Take the photo straight on, in good light, with the whole sheet showing.
+                                @if ($aiReader) Handwriting is read automatically; any row with a time counts as a duty day. Always check the results.
+                                @else Each line should start with the day number followed by the times (printed text reads best). @endif</div>
 
                             <div id="ocr-progress" class="d-none mt-3">
                                 <div class="progress" style="height: 10px"><div id="ocr-bar" class="progress-bar progress-bar-striped progress-bar-animated bg-ust" style="width: 0%"></div></div>
@@ -117,6 +120,7 @@
 @push('scripts')
 <script>
 const STATUSES = @json($statuses);
+const AI_READER = @json($aiReader);
 // Weekly duty schedule: { "1": {in, out}, … } with 1 = Monday … 7 = Sunday; missing day = no duty.
 const WEEK = @json((object) $user->scheduleMap());
 const isoDay = (date) => new Date(date + "T00:00").getDay() || 7;
@@ -127,6 +131,7 @@ const $ = (id) => document.getElementById(id);
 const toMin = (t) => { const m = /^(\d{1,2}):(\d{2})/.exec(t || ''); return m ? (+m[1]) * 60 + (+m[2]) : null; };
 const pad = (n) => String(n).padStart(2, '0');
 const fmt = (min) => `${pad(Math.floor(min / 60))}:${pad(min % 60)}`;
+const NO_TIME = ['absent', 'holiday']; // days with no times on purpose
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 function newRow(date, extra = {}) {
@@ -135,7 +140,7 @@ function newRow(date, extra = {}) {
 
 /** Same rule as the server: late = time in − scheduled in (never negative). */
 function lateOf(r) {
-    if (r.status === 'absent') return 0;
+    if (NO_TIME.includes(r.status)) return 0;
     const si = toMin(r.sched_in), ti = toMin(r.time_in);
     if (si !== null && ti !== null) return Math.max(0, ti - si);
     return r.late_minutes === '' ? 0 : +r.late_minutes;
@@ -160,7 +165,7 @@ function upsert(row) {
 function render() {
     const body = $('rows');
     body.innerHTML = rows.map((r, i) => {
-        const absent = r.status === 'absent';
+        const absent = NO_TIME.includes(r.status); // absent or holiday: no times
         const computed = toMin(r.sched_in) !== null && toMin(r.time_in) !== null;
         const late = lateOf(r);
         const day = new Date(r.date + 'T00:00').toLocaleDateString('en', { weekday: 'long' });
@@ -170,13 +175,13 @@ function render() {
                 class="form-control form-control-sm ${cls}">`;
         const needs = (f) => !absent && !r[f] ? 'needs-input' : '';
         const lateCell = absent
-            ? `<span class="badge rounded-pill badge-absent">Absent</span>`
+            ? `<span class="badge rounded-pill badge-${r.status}">${r.status === 'holiday' ? 'Holiday' : 'Absent'}</span>`
             : computed
                 ? (late ? `<span class="fw-bold text-late"><i class="bi bi-alarm"></i> ${late} min late</span>`
                         : `<span class="text-success fw-semibold"><i class="bi bi-check-circle-fill"></i> On time</span>`)
                 : inp('late_minutes', 'number', false, '', 'min="0" placeholder="min" style="max-width:6rem"');
 
-        return `<div class="card day-card ${absent ? 'is-absent' : late > 0 ? 'is-late' : ''}">
+        return `<div class="card day-card ${absent ? 'is-' + r.status : late > 0 ? 'is-late' : ''}">
             <div class="card-body py-2 px-3">
                 <div class="row g-2 align-items-end">
                     <div class="col-6 col-md-3">
@@ -214,12 +219,14 @@ function render() {
     $('empty').classList.toggle('d-none', rows.length > 0);
     $('row-count').textContent = rows.length ? `(${rows.length} day${rows.length > 1 ? 's' : ''})` : '';
 
-    const present = rows.filter(r => r.status !== 'absent');
+    const present = rows.filter(r => !NO_TIME.includes(r.status));
+    const holidays = rows.filter(r => r.status === 'holiday').length;
     const lateRows = present.filter(r => lateOf(r) > 0);
     const lateMin = lateRows.reduce((s, r) => s + lateOf(r), 0);
     $('live-summary').innerHTML = rows.length
         ? `<span class="badge rounded-pill badge-regular">Present ${present.length}</span>
-           <span class="badge rounded-pill badge-absent">Absent ${rows.length - present.length}</span>
+           <span class="badge rounded-pill badge-absent">Absent ${rows.length - present.length - holidays}</span>
+           ${holidays ? `<span class="badge rounded-pill badge-holiday">Holiday ${holidays}</span>` : ''}
            <span class="badge rounded-pill" style="background:#FFE8D9;color:#D9480F">Late ${lateRows.length} day(s) · ${lateMin} min</span>`
         : '';
 }
@@ -304,6 +311,7 @@ function parseDtrText(text) {
         const times = parseTimes(rest);
         let status = 'regular';
         if (/absent|\babs\b/.test(lower)) status = 'absent';
+        else if (/holiday|no duty|suspend/.test(lower) && times.length === 0) status = 'holiday';
         else if (/swap/.test(lower)) status = 'swap';
         else if (/change|chg|c\/s/.test(lower)) status = 'change_sched';
         if (status === 'regular' && times.length === 0) continue; // blank / weekend line
@@ -311,7 +319,7 @@ function parseDtrText(text) {
         const date = `${y}-${pad(m)}-${pad(day)}`;
         const row = newRow(date, { status });
         useOwnSchedule(row);
-        if (status !== 'absent') {
+        if (!NO_TIME.includes(status)) {
             row.time_in = times.length ? fmt(times[0]) : '';
             row.time_out = times.length > 1 ? fmt(times[times.length - 1]) : '';
         }
@@ -359,9 +367,68 @@ $('scan').addEventListener('change', async (e) => {
     $('scan-preview').src = URL.createObjectURL(file);
     $('scan-preview').classList.remove('d-none');
     $('ocr-progress').classList.remove('d-none');
+    $('ocr-raw-wrap').classList.add('d-none');
+
+    if (AI_READER) {
+        const done = await aiRead(file);
+        if (done) return;
+    }
+    await ocrRead(file);
+});
+
+/* AI reader (server → Google Gemini): reads handwriting. Returns false to fall back to the basic reader. */
+async function aiRead(file) {
+    $('ocr-bar').style.width = '100%';
+    $('ocr-status').innerHTML = '<span class="spinner-border spinner-border-sm text-ust me-1"></span> Reading your handwriting with AI… this can take up to a minute.';
+    try {
+        const body = new FormData();
+        body.append('image', file);
+        const res = await fetch(@json(route('entries.read')), {
+            method: 'POST', body,
+            headers: { 'X-CSRF-TOKEN': document.querySelector('input[name=_token]').value, 'Accept': 'application/json' },
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+            if (data.fallback) return false;
+            $('ocr-status').textContent = (data.message || 'The AI reader could not read this photo.') + ' Trying the basic reader…';
+            return false;
+        }
+
+        // Use the month written on the sheet if the AI saw one.
+        if (data.month && data.year) $('month').value = `${data.year}-${pad(data.month)}`;
+        const { y, m, days } = monthParts();
+        let count = 0;
+        for (const r of data.rows || []) {
+            if (r.day < 1 || r.day > days) continue;
+            const date = `${y}-${pad(m)}-${pad(r.day)}`;
+            const note = /swap/i.test(r.note) ? 'swap' : /change|c\/s/i.test(r.note) ? 'change_sched' : 'regular';
+            const status = r.kind === 'worked' ? note : r.kind;
+            const row = newRow(date, { status });
+            useOwnSchedule(row);
+            if (r.kind === 'worked') {
+                const tin = parseTimes(r.time_in)[0], tout = parseTimes(r.time_out)[0];
+                row.time_in = tin !== undefined ? fmt(tin) : '';
+                row.time_out = tout !== undefined ? fmt(tout) : '';
+            }
+            row.remarks = r.note ? `${r.note} (from scan)` : 'from scan';
+            upsert(row);
+            count++;
+        }
+        render();
+        $('ocr-status').textContent = count
+            ? `Found ${count} day(s). Please check each one against your sheet before saving, especially unclear handwriting.`
+            : 'No filled-in days were found in this photo. Try a clearer photo, or type the days below.';
+        return true;
+    } catch (err) {
+        console.error(err);
+        return false;
+    }
+}
+
+/* Basic reader (in the browser, free, works offline-ish): good for printed text only. */
+async function ocrRead(file) {
     $('ocr-status').textContent = 'Loading reader…';
     $('ocr-bar').style.width = '0%';
-
     try {
         const { data } = await Tesseract.recognize(file, 'eng', {
             logger: (msg) => {
@@ -384,7 +451,7 @@ $('scan').addEventListener('change', async (e) => {
         console.error(err);
         $('ocr-status').textContent = 'Scanning failed (are you online?). You can still type your days below; the image will still be saved.';
     }
-});
+}
 
 $('dtr-form').addEventListener('submit', (e) => {
     if (!rows.length) { e.preventDefault(); alert('Add at least one day before saving.'); }

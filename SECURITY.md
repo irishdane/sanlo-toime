@@ -41,6 +41,8 @@ SESSION_SECURE_COOKIE=true # cookies only sent over HTTPS
 
 - Run `composer audit` now and then; when it reports something, run `composer update` and re-test.
 - If you upgrade Bootstrap or Tesseract, update their `integrity` hashes too.
+- `GEMINI_API_KEY` lives only in the server's `.env`; the browser never sees it. If it leaks, delete it in
+  Google AI Studio and create a new one. AI reads are limited per scholar per day and per minute.
 
 ## Still to do (needs an email service)
 

@@ -150,6 +150,7 @@
         .badge-swap { background: #EFEAFB; color: #5A3FB0; }
         .badge-change_sched { background: #E3F1FA; color: #0B6A92; }
         .badge-absent { background: #FDE8EA; color: #B42335; }
+        .badge-holiday { background: #EEF0F3; color: #4B5563; }
         .text-late { color: #C2410C !important; }
         .row-late { --bs-table-bg: #FFF8EB; }
         .row-absent { --bs-table-bg: #FEF2F3; }

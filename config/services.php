@@ -35,4 +35,13 @@ return [
         ],
     ],
 
+    // Free AI reader for handwritten DTR photos (Google AI Studio key).
+    'gemini' => [
+        'key' => env('GEMINI_API_KEY'),
+        'model' => env('GEMINI_MODEL', 'gemini-4-hydrogen'),
+        'url' => env('GEMINI_URL', 'https://generativelanguage.googleapis.com/v1beta/interactions'),
+        'api_revision' => env('GEMINI_API_REVISION', '2026-05-20'),
+        'daily_limit' => (int) env('GEMINI_DAILY_LIMIT_PER_USER', 10),
+    ],
+
 ];
