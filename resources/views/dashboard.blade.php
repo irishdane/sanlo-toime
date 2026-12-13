@@ -117,7 +117,15 @@
                 <div class="small text-muted fw-normal">Every duty day you've saved for {{ $label }}</div>
             </div>
         </div>
-        <span class="badge rounded-pill bg-ust-soft text-dark">{{ $entries->count() }} {{ $entries->count() == 1 ? 'day' : 'days' }}</span>
+        <div class="d-flex align-items-center gap-2">
+            <span class="badge rounded-pill bg-ust-soft text-dark">{{ $entries->count() }} {{ $entries->count() == 1 ? 'day' : 'days' }}</span>
+            @if ($month !== 'all' && $entries->isNotEmpty())
+                <div class="btn-group btn-group-sm no-print" role="group" aria-label="Choose view">
+                    <button type="button" class="btn btn-white border view-btn active" data-view-btn="list"><i class="bi bi-list-ul"></i><span class="d-none d-sm-inline ms-1">List</span></button>
+                    <button type="button" class="btn btn-white border view-btn" data-view-btn="calendar"><i class="bi bi-calendar3"></i><span class="d-none d-sm-inline ms-1">Calendar</span></button>
+                </div>
+            @endif
+        </div>
     </div>
     @if ($entries->isEmpty())
         <div class="card-body text-center py-5 empty-state">
@@ -127,7 +135,74 @@
             <a href="{{ route('entries.create') }}" class="btn btn-ust"><i class="bi bi-plus-lg me-1"></i> Add your DTR</a>
         </div>
     @else
-        <div class="table-responsive">
+        @if ($month !== 'all')
+            @php
+                // Month grid, weeks starting on Sunday. Each cell: the saved entry, or whether it was a duty day.
+                $first = \Illuminate\Support\Carbon::createFromFormat('Y-m-d', $month.'-01')->startOfDay();
+                $byDate = $entries->keyBy('date');
+                $week = auth()->user()->scheduleMap();
+                $todayStr = now()->toDateString();
+                $ampm = fn (?string $t) => $t ? \Illuminate\Support\Carbon::createFromFormat('H:i', substr($t, 0, 5))->format('g:i a') : null;
+                $cells = array_fill(0, $first->dayOfWeek, null); // blanks before the 1st
+                for ($d = $first->copy(); $d->month === $first->month; $d->addDay()) {
+                    $cells[] = $d->copy();
+                }
+                while (count($cells) % 7) { $cells[] = null; }
+            @endphp
+            <div data-view="calendar" class="d-none p-2 p-md-3">
+                <div class="cal">
+                    @foreach (['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as $dn)
+                        <div class="cal-head">{{ $dn }}</div>
+                    @endforeach
+                    @foreach ($cells as $day)
+                        @if (! $day)
+                            <div class="cal-cell cal-blank"></div>
+                            @continue
+                        @endif
+                        @php
+                            $ds = $day->toDateString();
+                            $e = $byDate->get($ds);
+                            $isDuty = isset($week[$day->dayOfWeekIso]);
+                            $missing = ! $e && $isDuty && $ds < $todayStr;
+                        @endphp
+                        <div class="cal-cell {{ $e ? 'cal-'.$e->status : '' }} {{ $e && $e->late_minutes ? 'cal-late' : '' }} {{ $ds === $todayStr ? 'cal-today' : '' }} {{ $missing ? 'cal-missing' : '' }} {{ ! $e && ! $isDuty ? 'cal-off' : '' }}">
+                            <div class="d-flex justify-content-between align-items-start">
+                                <span class="cal-day">{{ $day->day }}</span>
+                                @if ($e)
+                                    <a href="{{ route('entries.edit', $e) }}" class="cal-edit stretched-link no-print" title="Edit {{ $day->format('M j') }}"><i class="bi bi-pencil"></i></a>
+                                @endif
+                            </div>
+                            @if ($e)
+                                <span class="badge rounded-pill badge-{{ $e->status }} cal-status">{{ $e->statusLabel() }}</span>
+                                @if (! in_array($e->status, \App\Models\DtrEntry::NO_TIME_STATUSES, true))
+                                    <div class="cal-times">
+                                        <div><span class="cal-tag in">IN</span> {{ $ampm($e->time_in) ?? '—' }}</div>
+                                        <div><span class="cal-tag out">OUT</span> {{ $ampm($e->time_out) ?? '—' }}</div>
+                                    </div>
+                                    @if ($e->late_minutes)
+                                        <div class="cal-note text-late"><i class="bi bi-alarm"></i> {{ $e->late_minutes }}<span class="d-none d-md-inline"> min</span><span class="d-md-none">m</span> late</div>
+                                    @endif
+                                @endif
+                                @if ($e->remarks && $e->remarks !== 'from scan')
+                                    <div class="cal-note text-muted text-truncate" title="{{ $e->remarks }}">{{ \Illuminate\Support\Str::of($e->remarks)->replace(' (from scan)', '') }}</div>
+                                @endif
+                            @elseif ($missing)
+                                <div class="cal-note text-muted">Duty day · no record</div>
+                            @endif
+                        </div>
+                    @endforeach
+                </div>
+                <div class="d-flex flex-wrap gap-3 small text-muted mt-3 px-1">
+                    <span><span class="cal-key" style="background:#E7F6EC"></span> On time</span>
+                    <span><span class="cal-key" style="background:#FFF1DE"></span> Late</span>
+                    <span><span class="cal-key" style="background:#FDE8EA"></span> Absent</span>
+                    <span><span class="cal-key" style="background:#EEF0F3"></span> Holiday</span>
+                    <span><span class="cal-key cal-key-missing"></span> Duty day, nothing saved</span>
+                </div>
+            </div>
+        @endif
+
+        <div data-view="list" class="table-responsive">
             <table class="table table-hover mb-0">
                 <thead class="text-uppercase">
                     <tr>
@@ -218,6 +293,42 @@
 @push('head')
 <style>
     @media (min-width: 992px) { .divide-lg { border-left: 1px solid #3A3F47; padding-left: 1.5rem; } }
+
+    /* Calendar view */
+    .view-btn.active { background: var(--ust-gold); border-color: var(--ust-gold) !important; font-weight: 600; }
+    .cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+    .cal-head { text-align: center; font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: #6c757d; padding: .25rem 0; }
+    .cal-cell { min-height: 118px; border: 1px solid #E5E7EB; border-radius: .6rem; background: #fff; padding: .4rem .45rem; font-size: .75rem; position: relative; }
+    .cal-blank { background: transparent; border-color: transparent; }
+    .cal-off { background: #FAFAFB; }
+    .cal-day { font-weight: 700; font-size: .85rem; }
+    .cal-today { outline: 2px solid var(--ust-gold); outline-offset: -1px; }
+    .cal-today .cal-day { background: var(--ust-gold); border-radius: 999px; padding: 0 .4rem; }
+    .cal-regular, .cal-swap, .cal-change_sched { background: #F3FBF6; border-color: #CDEBD8; }
+    .cal-late { background: #FFF8EE; border-color: #FBD9A8; }
+    .cal-absent { background: #FEF2F3; border-color: #F6C9CE; }
+    .cal-holiday { background: #F4F5F7; border-color: #DCDFE4; }
+    .cal-missing { border-style: dashed; border-color: #C9CDD3; }
+    .cal-status { font-size: .62rem; margin: .2rem 0 .3rem; max-width: 100%; overflow: hidden; text-overflow: ellipsis; display: inline-block; }
+    .cal-times { line-height: 1.55; white-space: nowrap; }
+    .cal-tag { display: inline-block; width: 2.1rem; text-align: center; border-radius: .3rem; font-size: .6rem; font-weight: 700; color: #fff; margin-right: .2rem; }
+    .cal-tag.in { background: #1E7B45; }
+    .cal-tag.out { background: #B42335; }
+    .cal-note { font-size: .68rem; margin-top: .15rem; }
+    .cal-edit { color: #9CA3AF; font-size: .75rem; }
+    .cal-edit:hover { color: #111; }
+    .cal-key { display: inline-block; width: .9rem; height: .9rem; border-radius: .25rem; border: 1px solid #DCDFE4; vertical-align: -2px; margin-right: .2rem; }
+    .cal-key-missing { border: 1px dashed #9CA3AF; background: #fff; }
+    /* Phones: keep the grid, show just the essentials */
+    @media (max-width: 767.98px) {
+        .cal { gap: 3px; }
+        .cal-head { font-size: .6rem; }
+        .cal-cell { min-height: 64px; padding: .25rem; font-size: .6rem; }
+        .cal-status, .cal-note:not(.text-late), .cal-edit i, .cal-tag { display: none; }
+        .cal-times div:last-child { color: #6c757d; }
+        .cal-note.text-late { font-size: .58rem; }
+    }
+    @media print { [data-view].d-none { display: none !important; } }
 </style>
 @endpush
 
@@ -229,6 +340,21 @@
     const fmt = new Intl.DateTimeFormat('en-PH', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Manila' });
     const tick = () => { el.textContent = fmt.format(new Date()); };
     tick(); setInterval(tick, 15000);
+})();
+
+// List / Calendar switch, remembered on this device.
+(function () {
+    const buttons = document.querySelectorAll('[data-view-btn]');
+    if (!buttons.length) return;
+    const show = (view) => {
+        document.querySelectorAll('[data-view]').forEach(el => el.classList.toggle('d-none', el.dataset.view !== view));
+        buttons.forEach(b => b.classList.toggle('active', b.dataset.viewBtn === view));
+        try { localStorage.setItem('dtr-view', view); } catch {}
+    };
+    buttons.forEach(b => b.addEventListener('click', () => show(b.dataset.viewBtn)));
+    let saved = 'list';
+    try { saved = localStorage.getItem('dtr-view') || 'list'; } catch {}
+    show(saved === 'calendar' ? 'calendar' : 'list');
 })();
 </script>
 @endpush
