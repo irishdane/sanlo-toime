@@ -8,10 +8,11 @@ use Illuminate\Support\Facades\Storage;
 
 class UploadController extends Controller
 {
-    /** Streams the scanned DTR image back to its owner only. */
+    /** Streams the scanned DTR image to its owner, or to a head/coordinator who may view that scholar. */
     public function show(Request $request, DtrUpload $upload)
     {
-        abort_unless($upload->user_id === $request->user()->id, 403);
+        $me = $request->user();
+        abort_unless($upload->user_id === $me->id || $me->canViewScholar($upload->user), 403);
 
         return response()->file(Storage::path($upload->path));
     }

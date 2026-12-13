@@ -15,6 +15,7 @@ class DutyScheduleTest extends TestCase
         $this->post('/register', [
             'name' => 'New Scholar',
             'email' => 'new@example.com',
+            'section_id' => 1,
             'password' => 'password123',
             'password_confirmation' => 'password123',
         ])->assertRedirect(route('schedule.edit'));

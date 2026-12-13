@@ -29,6 +29,17 @@
                     <input class="form-control" id="student_no" name="student_no" value="{{ old('student_no') }}" placeholder="2026-00001">
                 </div>
                 <div class="mb-3">
+                    <label class="form-label" for="section_id">Library section</label>
+                    <select class="form-select @error('section_id') is-invalid @enderror" id="section_id" name="section_id" required>
+                        <option value="" disabled @selected(! old('section_id'))>Where do you render duty?</option>
+                        @foreach ($sections as $sec)
+                            <option value="{{ $sec->id }}" @selected(old('section_id') == $sec->id)>{{ $sec->name }}</option>
+                        @endforeach
+                    </select>
+                    @error('section_id')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                    <div class="form-text">Your Head Librarian will confirm you before they can see your DTR.</div>
+                </div>
+                <div class="mb-3">
                     <label class="form-label" for="email">Email address</label>
                     <input type="email" class="form-control @error('email') is-invalid @enderror" id="email" name="email" value="{{ old('email') }}" placeholder="you@ust.edu.ph" required>
                 </div>

@@ -18,12 +18,23 @@ class User extends Authenticatable
      *
      * @var list<string>
      */
+    public const ROLE_SCHOLAR = 'scholar';
+
+    public const ROLE_HEAD = 'head';             // Head Librarian of one or more sections
+
+    public const ROLE_COORDINATOR = 'coordinator'; // OSA coordinator: sees every section
+
+    /**
+     * `role` and `section_confirmed_at` are deliberately NOT fillable,
+     * so nobody can make themselves a head or confirm themselves from a form.
+     */
     protected $fillable = [
         'name',
         'email',
         'password',
         'student_no',
         'schedule_set_at',
+        'section_id',
     ];
 
     /**
@@ -47,7 +58,79 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'schedule_set_at' => 'datetime',
+            'section_confirmed_at' => 'datetime',
         ];
+    }
+
+    public function isScholar(): bool
+    {
+        return ($this->role ?? self::ROLE_SCHOLAR) === self::ROLE_SCHOLAR;
+    }
+
+    public function isHead(): bool
+    {
+        return $this->role === self::ROLE_HEAD;
+    }
+
+    public function isCoordinator(): bool
+    {
+        return $this->role === self::ROLE_COORDINATOR;
+    }
+
+    /** Heads and the coordinator: people who view scholars' records. */
+    public function isStaff(): bool
+    {
+        return $this->isHead() || $this->isCoordinator();
+    }
+
+    public function roleLabel(): string
+    {
+        return match (true) {
+            $this->isCoordinator() => 'Coordinator',
+            $this->isHead() => 'Head Librarian',
+            default => 'Scholar',
+        };
+    }
+
+    /** The scholar's one section. */
+    public function section(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(Section::class);
+    }
+
+    /** The sections a head librarian looks after. */
+    public function headSections(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
+    {
+        return $this->belongsToMany(Section::class, 'head_section')->orderBy('name');
+    }
+
+    /** Scholars this staff member is responsible for (confirmed or waiting). Empty for scholars. */
+    public function managedScholars(): \Illuminate\Database\Eloquent\Builder
+    {
+        $query = self::query()->where('role', self::ROLE_SCHOLAR)->whereNotNull('section_id');
+
+        if ($this->isCoordinator()) {
+            return $query;
+        }
+        if ($this->isHead()) {
+            return $query->whereIn('section_id', $this->headSections()->pluck('sections.id'));
+        }
+
+        return $query->whereRaw('1 = 0');
+    }
+
+    /** May this person confirm (or turn away) the scholar? */
+    public function canManageScholar(User $scholar): bool
+    {
+        return $scholar->isScholar()
+            && $scholar->section_id
+            && $this->managedScholars()->whereKey($scholar->id)->exists();
+    }
+
+    /** May this person see the scholar's records? Only once the scholar is confirmed in their section. */
+    public function canViewScholar(User $scholar): bool
+    {
+        return $this->canManageScholar($scholar) && $scholar->section_confirmed_at !== null;
     }
 
     public function dtrEntries(): \Illuminate\Database\Eloquent\Relations\HasMany

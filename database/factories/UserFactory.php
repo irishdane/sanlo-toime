@@ -30,7 +30,25 @@ class UserFactory extends Factory
             'email_verified_at' => now(),
             'password' => static::$password ??= Hash::make('password'),
             'remember_token' => Str::random(10),
+            // Scholars belong to a section; the 10 sections are added by a migration.
+            'section_id' => fn () => \App\Models\Section::query()->orderBy('id')->value('id'),
         ];
+    }
+
+    /** A scholar whose head librarian has confirmed them. */
+    public function confirmed(): static
+    {
+        return $this->state(fn () => ['section_confirmed_at' => now(), 'schedule_set_at' => now()]);
+    }
+
+    public function head(): static
+    {
+        return $this->state(fn () => ['role' => \App\Models\User::ROLE_HEAD, 'section_id' => null, 'schedule_set_at' => now()]);
+    }
+
+    public function coordinator(): static
+    {
+        return $this->state(fn () => ['role' => \App\Models\User::ROLE_COORDINATOR, 'section_id' => null, 'schedule_set_at' => now()]);
     }
 
     /**

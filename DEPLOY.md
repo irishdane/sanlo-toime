@@ -114,6 +114,41 @@ bash deploy.sh
 `deploy.sh` briefly shows a maintenance page, pulls the new code, installs packages,
 updates the database, refreshes the caches, and brings the site back.
 
+If `deploy.sh` hangs on this server, use the quick update instead (it does the same,
+without the maintenance page or reinstalling packages):
+
+```bash
+cd ~/www/scholar_dtr && git pull --ff-only && php artisan migrate --force && rm -f bootstrap/cache/config.php bootstrap/cache/routes-v7.php bootstrap/cache/events.php storage/framework/views/*.php && echo updated
+```
+
+## Sections, Head Librarians and the coordinator
+
+Who sees what:
+
+| Role | Can do |
+|---|---|
+| **Scholar** | Signs up, picks their **library section**, keeps their own DTR. |
+| **Head Librarian** | Confirms scholars who chose their section, then **views** their DTR, calendar and scans. Cannot edit. |
+| **Coordinator (OSA)** | Sees every section, creates Head Librarian accounts and chooses their sections. |
+
+Scholars can't make themselves heads, and a head only sees scholars **in their own sections
+whom they have confirmed**. If a scholar changes section, the new head confirms them again.
+
+**First time only: create the coordinator account.** In the SSH terminal (the coordinator,
+or someone sitting with them, types the password; it stays hidden):
+
+```bash
+cd ~/www/scholar_dtr
+php artisan dtr:coordinator
+```
+
+It asks for the email, full name and password. Then the coordinator signs in and opens
+**Head Librarians** to add each head with a temporary password, given to them in person.
+Heads change it in **Profile → Change password**.
+
+Scholars who signed up before sections existed are asked to choose their section the next
+time they open their DTR.
+
 ## Turn on the AI reader for handwritten DTRs (free)
 
 Without this, the scan button uses a basic reader that only handles printed text.

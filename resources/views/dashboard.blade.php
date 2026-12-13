@@ -6,7 +6,10 @@
     use Illuminate\Support\Carbon;
 
     $s = $summary;
-    $user = auth()->user();
+    // The scholar whose records are shown. Heads/the coordinator see someone else's, read-only.
+    $user = $scholar ?? auth()->user();
+    $readOnly = $readOnly ?? false;
+    $link = fn (string $m) => $readOnly ? route('team.scholar', ['scholar' => $user->id, 'month' => $m]) : route('dashboard', ['month' => $m]);
     $firstName = explode(' ', trim($user->name))[0];
     $hour = now()->hour;
     $greeting = $hour < 12 ? 'Good morning' : ($hour < 18 ? 'Good afternoon' : 'Good evening');
@@ -32,14 +35,27 @@
 @endphp
 
 @section('content')
+@if (! $readOnly && $user->section && ! $user->section_confirmed_at)
+    <div class="alert alert-warning d-flex align-items-center gap-2 no-print">
+        <i class="bi bi-hourglass-split"></i>
+        <div>Waiting for the Head Librarian of <strong>{{ $user->section->name }}</strong> to confirm you. You can keep adding your DTR meanwhile.
+            Wrong section? <a href="{{ route('profile') }}">Change it in Profile</a>.</div>
+    </div>
+@endif
 {{-- Welcome strip --}}
 <div class="welcome-strip mb-4">
     <div class="row g-3 align-items-center">
         <div class="col-lg-4 d-flex align-items-center gap-3">
             <span class="icon-tile sm"><i class="bi bi-person-fill"></i></span>
             <div>
-                <div class="eyebrow">Welcome back</div>
-                <div class="big">{{ $greeting }}, <span class="gold text-uppercase">{{ $firstName }}</span>!</div>
+                @if ($readOnly)
+                    <div class="eyebrow">Scholar</div>
+                    <div class="big">{{ $user->name }}</div>
+                    <div class="muted">{{ $user->section?->name }}@if ($user->student_no) · {{ $user->student_no }}@endif</div>
+                @else
+                    <div class="eyebrow">Welcome back</div>
+                    <div class="big">{{ $greeting }}, <span class="gold text-uppercase">{{ $firstName }}</span>!</div>
+                @endif
             </div>
         </div>
         <div class="col-sm-6 col-lg-4 d-flex align-items-center gap-3 divide-lg">
@@ -73,19 +89,24 @@
 </div>
 
 {{-- Title + month controls --}}
-<x-page-header icon="bi-bar-chart-fill" title="DTR Summary" :subtitle="'Your attendance for '.$label">
+<x-page-header icon="bi-bar-chart-fill" title="DTR Summary" :subtitle="($readOnly ? $user->name.'\'s attendance for ' : 'Your attendance for ').$label">
     <x-slot:actions>
+        @if ($readOnly)
+            <a href="{{ route('team.index', ['month' => $isAll ? null : $month]) }}" class="btn btn-white border"><i class="bi bi-arrow-left me-1"></i> All scholars</a>
+        @endif
         <div class="btn-group" role="group" aria-label="Choose month">
-            <a href="{{ route('dashboard', ['month' => $prev]) }}" class="btn btn-white border" title="Previous month"><i class="bi bi-chevron-left"></i></a>
-            <form method="GET" action="{{ route('dashboard') }}" class="d-flex">
+            <a href="{{ $link($prev) }}" class="btn btn-white border" title="Previous month"><i class="bi bi-chevron-left"></i></a>
+            <form method="GET" action="{{ $readOnly ? route('team.scholar', $user) : route('dashboard') }}" class="d-flex">
                 <input type="month" name="month" value="{{ $current->format('Y-m') }}" onchange="this.form.submit()"
                        class="form-control rounded-0 border-start-0 border-end-0" style="width: 11rem" aria-label="Month">
             </form>
-            <a href="{{ route('dashboard', ['month' => $next]) }}" class="btn btn-white border" title="Next month"><i class="bi bi-chevron-right"></i></a>
+            <a href="{{ $link($next) }}" class="btn btn-white border" title="Next month"><i class="bi bi-chevron-right"></i></a>
         </div>
-        <a href="{{ route('dashboard', ['month' => 'all']) }}" class="btn {{ $isAll ? 'btn-dark' : 'btn-white border' }}">All time</a>
+        <a href="{{ $link('all') }}" class="btn {{ $isAll ? 'btn-dark' : 'btn-white border' }}">All time</a>
         <button onclick="window.print()" class="btn btn-white border" title="Print summary"><i class="bi bi-printer"></i></button>
-        <a href="{{ route('entries.create') }}" class="btn btn-ust"><i class="bi bi-plus-lg me-1"></i> Add DTR</a>
+        @unless ($readOnly)
+            <a href="{{ route('entries.create') }}" class="btn btn-ust"><i class="bi bi-plus-lg me-1"></i> Add DTR</a>
+        @endunless
     </x-slot:actions>
 </x-page-header>
 
@@ -114,7 +135,7 @@
             <span class="icon-tile sm"><i class="bi bi-list-check"></i></span>
             <div>
                 <div class="fw-semibold">Daily record</div>
-                <div class="small text-muted fw-normal">Every duty day you've saved for {{ $label }}</div>
+                <div class="small text-muted fw-normal">{{ $readOnly ? 'Every duty day saved' : "Every duty day you've saved" }} for {{ $label }}</div>
             </div>
         </div>
         <div class="d-flex align-items-center gap-2">
@@ -131,8 +152,12 @@
         <div class="card-body text-center py-5 empty-state">
             <i class="bi bi-journal-plus d-block mb-2"></i>
             <h2 class="h5">No DTR yet for {{ $label }}</h2>
-            <p class="text-muted">Type your days or upload a photo of your DTR sheet, and your summary will appear here.</p>
-            <a href="{{ route('entries.create') }}" class="btn btn-ust"><i class="bi bi-plus-lg me-1"></i> Add your DTR</a>
+            @if ($readOnly)
+                <p class="text-muted mb-0">This scholar hasn't saved any days for this month yet.</p>
+            @else
+                <p class="text-muted">Type your days or upload a photo of your DTR sheet, and your summary will appear here.</p>
+                <a href="{{ route('entries.create') }}" class="btn btn-ust"><i class="bi bi-plus-lg me-1"></i> Add your DTR</a>
+            @endif
         </div>
     @else
         @if ($month !== 'all')
@@ -140,7 +165,7 @@
                 // Month grid, weeks starting on Sunday. Each cell: the saved entry, or whether it was a duty day.
                 $first = \Illuminate\Support\Carbon::createFromFormat('Y-m-d', $month.'-01')->startOfDay();
                 $byDate = $entries->keyBy('date');
-                $week = auth()->user()->scheduleMap();
+                $week = $user->scheduleMap();
                 $todayStr = now()->toDateString();
                 $ampm = fn (?string $t) => $t ? \Illuminate\Support\Carbon::createFromFormat('H:i', substr($t, 0, 5))->format('g:i a') : null;
                 $cells = array_fill(0, $first->dayOfWeek, null); // blanks before the 1st
@@ -168,7 +193,7 @@
                         <div class="cal-cell {{ $e ? 'cal-'.$e->status : '' }} {{ $e && $e->late_minutes ? 'cal-late' : '' }} {{ $ds === $todayStr ? 'cal-today' : '' }} {{ $missing ? 'cal-missing' : '' }} {{ ! $e && ! $isDuty ? 'cal-off' : '' }}">
                             <div class="d-flex justify-content-between align-items-start">
                                 <span class="cal-day">{{ $day->day }}</span>
-                                @if ($e)
+                                @if ($e && ! $readOnly)
                                     <a href="{{ route('entries.edit', $e) }}" class="cal-edit stretched-link no-print" title="Edit {{ $day->format('M j') }}"><i class="bi bi-pencil"></i></a>
                                 @endif
                             </div>
@@ -214,7 +239,7 @@
                         <th class="text-end">Late</th>
                         <th class="text-end">Undertime</th>
                         <th>Remarks</th>
-                        <th class="no-print"></th>
+                        @unless ($readOnly)<th class="no-print"></th>@endunless
                     </tr>
                 </thead>
                 <tbody>
@@ -237,6 +262,7 @@
                                 <a href="{{ route('uploads.show', $e->dtr_upload_id) }}" target="_blank" class="ms-1 text-nowrap" title="View scanned DTR"><i class="bi bi-image"></i> scan</a>
                             @endif
                         </td>
+                        @unless ($readOnly)
                         <td class="text-end text-nowrap pe-3 no-print">
                             <a href="{{ route('entries.edit', $e) }}" class="btn btn-sm btn-white border" title="Edit"><i class="bi bi-pencil"></i></a>
                             <form method="POST" action="{{ route('entries.destroy', $e) }}" class="d-inline" onsubmit="return confirm('Delete {{ $e->dateCarbon()->format('M j') }} from your DTR?')">
@@ -244,6 +270,7 @@
                                 <button class="btn btn-sm btn-white border text-danger" title="Delete"><i class="bi bi-trash"></i></button>
                             </form>
                         </td>
+                        @endunless
                     </tr>
                 @endforeach
                 </tbody>
@@ -252,7 +279,7 @@
                         <td class="ps-3" colspan="5">Total</td>
                         <td class="text-end text-late">{{ $s['late_minutes'] }} min</td>
                         <td class="text-end text-late">{{ $s['undertime_minutes'] }} min</td>
-                        <td colspan="2"></td>
+                        <td colspan="{{ $readOnly ? 1 : 2 }}"></td>
                     </tr>
                 </tfoot>
             </table>
@@ -268,7 +295,7 @@
             <span class="icon-tile sm"><i class="bi bi-images"></i></span>
             <div>
                 <div class="fw-semibold">Uploaded DTR scans</div>
-                <div class="small text-muted fw-normal">Photos saved with your records</div>
+                <div class="small text-muted fw-normal">{{ $readOnly ? 'Photos saved with these records' : 'Photos saved with your records' }}</div>
             </div>
         </div>
     </div>
@@ -278,10 +305,12 @@
                 <a href="{{ route('uploads.show', $u) }}" target="_blank" class="text-truncate"><i class="bi bi-file-earmark-image me-1"></i>{{ $u->original_name }}</a>
                 <div class="d-flex align-items-center gap-2 small text-muted text-nowrap">
                     <span>{{ $u->entries_count }} {{ $u->entries_count == 1 ? 'day' : 'days' }} · {{ $u->created_at->format('M j, g:i A') }}</span>
+                    @unless ($readOnly)
                     <form method="POST" action="{{ route('uploads.destroy', $u) }}" onsubmit="return confirm('Remove this scanned file? Your saved days will stay.')">
                         @csrf @method('DELETE')
                         <button class="btn btn-sm btn-link text-danger p-0" title="Remove scan"><i class="bi bi-trash"></i></button>
                     </form>
+                    @endunless
                 </div>
             </li>
         @endforeach

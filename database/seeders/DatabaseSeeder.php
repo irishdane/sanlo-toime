@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Models\DtrEntry;
+use App\Models\Section;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Carbon;
@@ -10,7 +11,9 @@ use Illuminate\Support\Carbon;
 class DatabaseSeeder extends Seeder
 {
     /**
-     * Demo scholar (login: scholar@example.com / password) with one month of sample DTR.
+     * Local demo accounts, all with the password "password":
+     * scholar@example.com (with one month of sample DTR), head@example.com (Head Librarian
+     * of Reader's Information Services) and coordinator@example.com (OSA coordinator).
      */
     public function run(): void
     {
@@ -26,7 +29,15 @@ class DatabaseSeeder extends Seeder
             'student_no' => '2026-00001',
             'email' => 'scholar@example.com',
             'schedule_set_at' => now(),
+            'section_id' => ($ris = Section::where('name', "Reader's Information Services")->first())->id,
+            'section_confirmed_at' => now(),
         ]);
+
+        User::factory()->head()->create(['name' => 'Demo Head Librarian', 'email' => 'head@example.com'])
+            ->headSections()->sync([$ris->id]);
+        User::factory()->coordinator()->create(['name' => 'Demo Coordinator', 'email' => 'coordinator@example.com']);
+        // A new scholar waiting for the head to confirm them.
+        User::factory()->create(['name' => 'Waiting Scholar', 'email' => 'new.scholar@example.com', 'section_id' => $ris->id, 'schedule_set_at' => now()]);
 
         // Duty Mon–Fri 08:00–12:00, plus a half day on Saturday.
         foreach ([1, 2, 3, 4, 5] as $day) {

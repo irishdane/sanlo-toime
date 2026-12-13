@@ -13,7 +13,8 @@ What the app already does, and what to set when putting it online.
 | XSS (injected scripts) | Blade `{{ }}` and the `esc()` helper on the Add DTR page escape everything users type |
 | CSRF (fake form posts) | `@csrf` token on every form |
 | Other scholars' records | Every entry and scan checks `user_id` against the logged-in scholar (403 otherwise) |
-| Scanned DTR photos | Stored in `storage/app/private`, only served to their owner |
+| Scanned DTR photos | Stored in `storage/app/private`, only served to their owner and to the head of their section (after confirming) or the coordinator |
+| Roles | `role` and section confirmation cannot be set from any form; head and coordinator pages check the role on every request, and heads only see confirmed scholars of their own sections, read-only |
 | Security headers | `app/Http/Middleware/SecurityHeaders.php`: Content-Security-Policy, no framing, nosniff, referrer policy, HSTS on HTTPS |
 | Tampered CDN files | Bootstrap, Bootstrap Icons and Tesseract load with `integrity` hashes, so the browser refuses changed files |
 | Demo account | `DatabaseSeeder` skips the demo scholar when `APP_ENV=production` |
