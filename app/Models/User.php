@@ -59,7 +59,26 @@ class User extends Authenticatable
             'password' => 'hashed',
             'schedule_set_at' => 'datetime',
             'section_confirmed_at' => 'datetime',
+            'archived_at' => 'datetime',
         ];
+    }
+
+    /** Is this the coordinator's fixed email (COORDINATOR_EMAIL in .env)? */
+    public static function isCoordinatorEmail(?string $email): bool
+    {
+        $fixed = config('app.coordinator_email');
+
+        return $fixed && strtolower(trim((string) $email)) === $fixed;
+    }
+
+    /** Validation rule: the coordinator's email can't be used for any other account. */
+    public static function notCoordinatorEmail(): \Closure
+    {
+        return function (string $attribute, mixed $value, \Closure $fail) {
+            if (self::isCoordinatorEmail($value)) {
+                $fail('This email is reserved for the coordinator.');
+            }
+        };
     }
 
     public function isScholar(): bool
@@ -107,7 +126,7 @@ class User extends Authenticatable
     /** Scholars this staff member is responsible for (confirmed or waiting). Empty for scholars. */
     public function managedScholars(): \Illuminate\Database\Eloquent\Builder
     {
-        $query = self::query()->where('role', self::ROLE_SCHOLAR)->whereNotNull('section_id');
+        $query = self::query()->where('role', self::ROLE_SCHOLAR)->whereNotNull('section_id')->whereNull('archived_at');
 
         if ($this->isCoordinator()) {
             return $query;
@@ -130,6 +149,11 @@ class User extends Authenticatable
     /** May this person see the scholar's records? Only once the scholar is confirmed in their section. */
     public function canViewScholar(User $scholar): bool
     {
+        // The coordinator can open any scholar, also waiting or archived ones, to manage them.
+        if ($this->isCoordinator()) {
+            return $scholar->isScholar();
+        }
+
         return $this->canManageScholar($scholar) && $scholar->section_confirmed_at !== null;
     }
 

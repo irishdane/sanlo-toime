@@ -62,7 +62,10 @@
         @foreach ($pending as $p)
             <li class="list-group-item d-flex flex-wrap align-items-center justify-content-between gap-2 py-3">
                 <div>
-                    <div class="fw-semibold">{{ $p->name }}</div>
+                    <div class="fw-semibold">
+                        @if ($me->isCoordinator())<a href="{{ route('team.scholar', $p) }}" class="text-decoration-none">{{ $p->name }}</a>
+                        @else{{ $p->name }}@endif
+                    </div>
                     <div class="small text-muted">{{ $p->email }}@if ($p->student_no) · {{ $p->student_no }}@endif · {{ $p->section->name }} · signed up {{ $p->created_at->format('M j, Y') }}</div>
                 </div>
                 <div class="d-flex gap-2">
@@ -141,4 +144,36 @@
         </div>
     @endif
 </div>
+
+{{-- Coordinator only: archived scholars --}}
+@if ($archived->isNotEmpty())
+<div class="card mt-4 no-print">
+    <div class="card-header py-3 d-flex justify-content-between align-items-center">
+        <div class="section-head">
+            <span class="icon-tile sm"><i class="bi bi-archive"></i></span>
+            <div>
+                <div class="fw-semibold">Archived scholars</div>
+                <div class="small text-muted fw-normal">They can't sign in. Their records are kept until you delete them.</div>
+            </div>
+        </div>
+        <span class="badge rounded-pill bg-secondary">{{ $archived->count() }}</span>
+    </div>
+    <ul class="list-group list-group-flush">
+        @foreach ($archived as $a)
+            <li class="list-group-item d-flex flex-wrap align-items-center justify-content-between gap-2 py-3">
+                <div>
+                    <a href="{{ route('team.scholar', $a) }}" class="fw-semibold text-decoration-none">{{ $a->name }}</a>
+                    <div class="small text-muted">{{ $a->section?->name ?? 'No section' }} · archived {{ $a->archived_at->format('M j, Y') }}</div>
+                </div>
+                <div class="d-flex gap-2">
+                    <form method="POST" action="{{ route('scholars.restore', $a) }}">@csrf
+                        <button class="btn btn-sm btn-white border"><i class="bi bi-arrow-counterclockwise me-1"></i>Restore</button>
+                    </form>
+                    @include('team._delete', ['scholar' => $a, 'small' => true])
+                </div>
+            </li>
+        @endforeach
+    </ul>
+</div>
+@endif
 @endsection

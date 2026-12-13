@@ -45,14 +45,23 @@ class TeamController extends Controller
             'last' => $entries->get($s->id)?->max('date'),
         ]);
 
-        return view('team.index', compact('month', 'sections', 'sectionId', 'pending', 'rows'));
+        // Coordinator only: archived accounts, to restore or delete.
+        $archived = $me->isCoordinator()
+            ? User::where('role', User::ROLE_SCHOLAR)->whereNotNull('archived_at')->with('section')
+                ->when($sectionId, fn ($q) => $q->where('section_id', $sectionId))
+                ->orderBy('name')->get()
+            : collect();
+
+        return view('team.index', compact('month', 'sections', 'sectionId', 'pending', 'rows', 'archived'));
     }
 
     public function show(Request $request, User $scholar)
     {
         abort_unless($request->user()->canViewScholar($scholar), 403);
 
-        return view('dashboard', DashboardController::viewData($scholar->load('section'), $request->query('month'), readOnly: true));
+        return view('dashboard', DashboardController::viewData($scholar->load('section'), $request->query('month'), readOnly: true) + [
+            'sections' => $request->user()->isCoordinator() ? Section::orderBy('name')->get() : collect(),
+        ]);
     }
 
     public function confirm(Request $request, User $scholar)

@@ -134,17 +134,27 @@ Who sees what:
 Scholars can't make themselves heads, and a head only sees scholars **in their own sections
 whom they have confirmed**. If a scholar changes section, the new head confirms them again.
 
-**First time only: create the coordinator account.** In the SSH terminal (the coordinator,
-or someone sitting with them, types the password; it stays hidden):
+**The coordinator has one fixed email**, saved in `.env` as `COORDINATOR_EMAIL` (not in the
+code, because the code is public on GitHub). Nobody can sign up with that email, and it can't be
+used for a Head Librarian account.
+
+**First time only: set the email and create the account.** In the SSH terminal:
 
 ```bash
 cd ~/www/scholar_dtr
+sed -i '/^COORDINATOR_EMAIL=/d' .env; read -rp 'Coordinator email: ' E; printf "COORDINATOR_EMAIL=%s\n" "$E" >> .env; unset E
+rm -f bootstrap/cache/config.php
 php artisan dtr:coordinator
 ```
 
-It asks for the email, full name and password. Then the coordinator signs in and opens
+It shows the email, then asks for the full name and password (the coordinator, or someone
+sitting with them, types it; it stays hidden). Then the coordinator signs in and opens
 **Head Librarians** to add each head with a temporary password, given to them in person.
 Heads change it in **Profile → Change password**.
+
+**New coordinator later?** Run the same commands with the new email. The new account becomes
+the coordinator and the old one loses that role. Forgot the coordinator password? Run
+`php artisan dtr:coordinator` again and answer *yes* to setting a new password.
 
 Scholars who signed up before sections existed are asked to choose their section the next
 time they open their DTR.

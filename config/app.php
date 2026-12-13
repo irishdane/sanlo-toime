@@ -65,6 +65,13 @@ return [
     |
     */
 
+    /*
+    | The one email that belongs to the OSA coordinator. Set it in .env (not in the code,
+    | since the code is public). Nobody else can sign up with it, and
+    | `php artisan dtr:coordinator` creates or assigns this account.
+    */
+    'coordinator_email' => strtolower(trim((string) env('COORDINATOR_EMAIL', ''))) ?: null,
+
     'timezone' => 'Asia/Manila',
 
     /*

@@ -15,7 +15,7 @@ class HeadController extends Controller
     public function index()
     {
         return view('heads.index', [
-            'heads' => User::where('role', User::ROLE_HEAD)->with('headSections')->orderBy('name')->get(),
+            'heads' => User::where('role', User::ROLE_HEAD)->with('headSections')->orderByRaw('archived_at is not null')->orderBy('name')->get(),
             'sections' => Section::withCount([
                 'scholars as confirmed_count' => fn ($q) => $q->whereNotNull('section_confirmed_at'),
                 'scholars as pending_count' => fn ($q) => $q->whereNull('section_confirmed_at'),
@@ -27,7 +27,7 @@ class HeadController extends Controller
     {
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'email', 'max:255', 'unique:users'],
+            'email' => ['required', 'email', 'max:255', 'unique:users', User::notCoordinatorEmail()],
             'password' => ['required', Password::defaults()],
             'sections' => ['array'],
             'sections.*' => ['integer', 'exists:sections,id'],
@@ -54,15 +54,41 @@ class HeadController extends Controller
 
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'email', 'max:255', Rule::unique('users')->ignore($head->id)],
+            'email' => ['required', 'email', 'max:255', Rule::unique('users')->ignore($head->id), User::notCoordinatorEmail()],
             'sections' => ['array'],
             'sections.*' => ['integer', 'exists:sections,id'],
+            'password' => ['nullable', Password::defaults()],
         ]);
 
-        $head->fill(['name' => $data['name'], 'email' => $data['email']])->save();
+        $head->fill(['name' => $data['name'], 'email' => $data['email']]);
+        if (! empty($data['password'])) {
+            $head->password = Hash::make($data['password']);
+        }
+        $head->save();
         $head->headSections()->sync($data['sections'] ?? []);
 
-        return redirect()->route('heads.index')->with('status', "Saved {$head->name}.");
+        return redirect()->route('heads.index')->with('status', "Saved {$head->name}."
+            .(! empty($data['password']) ? ' Give them the new password in person.' : ''));
+    }
+
+    public function archive(User $head)
+    {
+        abort_unless($head->isHead(), 404);
+
+        $head->archived_at = now();
+        $head->save();
+
+        return redirect()->route('heads.index')->with('status', "{$head->name} is archived and can't sign in. Restore them any time.");
+    }
+
+    public function restore(User $head)
+    {
+        abort_unless($head->isHead(), 404);
+
+        $head->archived_at = null;
+        $head->save();
+
+        return redirect()->route('heads.index')->with('status', "{$head->name} is restored and can sign in again.");
     }
 
     public function destroy(User $head)

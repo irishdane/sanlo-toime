@@ -196,9 +196,20 @@ class SectionsAndRolesTest extends TestCase
         $this->assertModelMissing($head);
     }
 
-    public function test_coordinator_command_creates_account(): void
+    public function test_coordinator_command_needs_the_fixed_email(): void
     {
-        $this->artisan('dtr:coordinator', ['email' => 'osa@example.com'])
+        config(['app.coordinator_email' => null]);
+
+        $this->artisan('dtr:coordinator')->assertFailed();
+        $this->assertDatabaseCount('users', 0);
+    }
+
+    public function test_coordinator_command_creates_account_for_the_fixed_email(): void
+    {
+        config(['app.coordinator_email' => 'osa@example.com']);
+        $old = User::factory()->coordinator()->create(['email' => 'old.osa@example.com']);
+
+        $this->artisan('dtr:coordinator')
             ->expectsQuestion('Full name', 'Angelica')
             ->expectsQuestion('Password (hidden, at least 8 characters with letters and numbers)', 'Coordinator1')
             ->expectsQuestion('Type the password again', 'Coordinator1')
@@ -207,6 +218,26 @@ class SectionsAndRolesTest extends TestCase
         $user = User::where('email', 'osa@example.com')->first();
         $this->assertTrue($user->isCoordinator());
         $this->assertTrue(Hash::check('Coordinator1', $user->password));
+
+        // Only one coordinator at a time.
+        $this->assertFalse($old->fresh()->isCoordinator());
+        $this->assertSame(1, User::where('role', User::ROLE_COORDINATOR)->count());
+    }
+
+    public function test_coordinator_email_is_reserved(): void
+    {
+        config(['app.coordinator_email' => 'osa@example.com']);
+
+        $this->post('/register', [
+            'name' => 'Pretender', 'email' => 'OSA@example.com', 'section_id' => $this->music->id,
+            'password' => 'password123', 'password_confirmation' => 'password123',
+        ])->assertSessionHasErrors('email');
+        $this->assertDatabaseMissing('users', ['name' => 'Pretender']);
+
+        $coordinator = User::factory()->coordinator()->create(['email' => 'osa@example.com']);
+        $this->actingAs($coordinator)->post('/heads', [
+            'name' => 'Head', 'email' => 'osa@example.com', 'password' => 'Temporary123',
+        ])->assertSessionHasErrors('email');
     }
 
     public function test_password_change(): void

@@ -35,6 +35,12 @@
 @endphp
 
 @section('content')
+@if ($readOnly && $user->archived_at)
+    <div class="alert alert-secondary d-flex align-items-center gap-2 no-print">
+        <i class="bi bi-archive"></i>
+        <div>This scholar is <strong>archived</strong> since {{ $user->archived_at->format('M j, Y') }} and can't sign in. <a href="#manage">Restore or delete</a></div>
+    </div>
+@endif
 @if (! $readOnly && $user->section && ! $user->section_confirmed_at)
     <div class="alert alert-warning d-flex align-items-center gap-2 no-print">
         <i class="bi bi-hourglass-split"></i>
@@ -93,6 +99,9 @@
     <x-slot:actions>
         @if ($readOnly)
             <a href="{{ route('team.index', ['month' => $isAll ? null : $month]) }}" class="btn btn-white border"><i class="bi bi-arrow-left me-1"></i> All scholars</a>
+            @if (auth()->user()->isCoordinator())
+                <a href="#manage" class="btn btn-white border"><i class="bi bi-gear me-1"></i> Manage</a>
+            @endif
         @endif
         <div class="btn-group" role="group" aria-label="Choose month">
             <a href="{{ $link($prev) }}" class="btn btn-white border" title="Previous month"><i class="bi bi-chevron-left"></i></a>
@@ -316,6 +325,10 @@
         @endforeach
     </ul>
 </div>
+@endif
+
+@if ($readOnly && auth()->user()->isCoordinator())
+    @include('team._manage')
 @endif
 @endsection
 

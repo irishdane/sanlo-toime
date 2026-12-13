@@ -116,16 +116,28 @@
                 <li class="list-group-item py-3">
                     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
                         <div>
-                            <div class="fw-semibold">{{ $h->name }}</div>
+                            <div class="fw-semibold {{ $h->archived_at ? 'text-muted' : '' }}">
+                                {{ $h->name }}
+                                @if ($h->archived_at)<span class="badge rounded-pill bg-secondary ms-1">Archived</span>@endif
+                            </div>
                             <div class="small text-muted">{{ $h->email }} · {{ $h->headSections->pluck('name')->join(', ') ?: 'No sections' }}</div>
                         </div>
-                        <div class="d-flex gap-2">
+                        <div class="d-flex flex-wrap gap-2">
                             <button class="btn btn-sm btn-white border" type="button" data-bs-toggle="collapse" data-bs-target="#edit-{{ $h->id }}" aria-expanded="false" aria-controls="edit-{{ $h->id }}">
                                 <i class="bi bi-pencil me-1"></i>Edit
                             </button>
-                            <form method="POST" action="{{ route('heads.destroy', $h) }}" onsubmit="return confirm('Remove {{ e(addslashes($h->name)) }}\'s account? Their scholars and DTR records stay.')">
+                            @if ($h->archived_at)
+                                <form method="POST" action="{{ route('heads.restore', $h) }}">@csrf
+                                    <button class="btn btn-sm btn-white border"><i class="bi bi-arrow-counterclockwise me-1"></i>Restore</button>
+                                </form>
+                            @else
+                                <form method="POST" action="{{ route('heads.archive', $h) }}" onsubmit="return confirm('Archive {{ e(addslashes($h->name)) }}? They won\'t be able to sign in. You can restore them later.')">@csrf
+                                    <button class="btn btn-sm btn-white border"><i class="bi bi-archive me-1"></i>Archive</button>
+                                </form>
+                            @endif
+                            <form method="POST" action="{{ route('heads.destroy', $h) }}" onsubmit="return confirm('Permanently delete {{ e(addslashes($h->name)) }}\'s account? This cannot be undone. Their scholars and DTR records stay.')">
                                 @csrf @method('DELETE')
-                                <button class="btn btn-sm btn-white border text-danger" title="Remove account"><i class="bi bi-trash"></i></button>
+                                <button class="btn btn-sm btn-white border text-danger"><i class="bi bi-trash me-1"></i>Delete</button>
                             </form>
                         </div>
                     </div>
@@ -140,6 +152,10 @@
                                 <div class="col-md-6">
                                     <label class="form-label small fw-semibold" for="email-{{ $h->id }}">Email</label>
                                     <input id="email-{{ $h->id }}" type="email" name="email" value="{{ $h->email }}" required class="form-control form-control-sm">
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label small fw-semibold" for="password-{{ $h->id }}">New password <span class="text-muted fw-normal">(only to reset a forgotten one)</span></label>
+                                    <input id="password-{{ $h->id }}" type="password" name="password" autocomplete="new-password" class="form-control form-control-sm" placeholder="Leave blank to keep">
                                 </div>
                             </div>
                             <div class="row row-cols-1 row-cols-sm-2 row-cols-lg-3 g-1 mb-3">

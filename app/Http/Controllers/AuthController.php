@@ -36,6 +36,12 @@ class AuthController extends Controller
 
         if (Auth::attempt($credentials, $request->boolean('remember'))) {
             RateLimiter::clear($key);
+
+            if (Auth::user()->archived_at) {
+                Auth::logout();
+
+                return back()->withErrors(['email' => 'This account is archived. Please contact the coordinator.'])->onlyInput('email');
+            }
             $request->session()->regenerate();
 
             return redirect()->intended(route('home'));
@@ -57,7 +63,7 @@ class AuthController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'student_no' => ['nullable', 'string', 'max:50'],
             'section_id' => ['required', 'integer', 'exists:sections,id'],
-            'email' => ['required', 'email', 'max:255', 'unique:users'],
+            'email' => ['required', 'email', 'max:255', 'unique:users', User::notCoordinatorEmail()],
             'password' => ['required', 'confirmed', Password::defaults()],
         ]);
 

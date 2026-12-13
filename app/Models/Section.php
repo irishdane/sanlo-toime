@@ -12,11 +12,11 @@ class Section extends Model
 
     public function scholars(): HasMany
     {
-        return $this->hasMany(User::class)->where('role', User::ROLE_SCHOLAR);
+        return $this->hasMany(User::class)->where('role', User::ROLE_SCHOLAR)->whereNull('archived_at');
     }
 
     public function heads(): BelongsToMany
     {
-        return $this->belongsToMany(User::class, 'head_section');
+        return $this->belongsToMany(User::class, 'head_section')->whereNull('users.archived_at');
     }
 }

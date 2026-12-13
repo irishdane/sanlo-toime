@@ -6,6 +6,7 @@ use App\Http\Controllers\DtrEntryController;
 use App\Http\Controllers\HeadController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ScheduleController;
+use App\Http\Controllers\ScholarAdminController;
 use App\Http\Controllers\TeamController;
 use App\Http\Controllers\UploadController;
 use Illuminate\Support\Facades\Route;
@@ -65,10 +66,17 @@ Route::middleware(['auth', 'role:head,coordinator'])->group(function () {
     Route::post('/team/scholars/{scholar}/decline', [TeamController::class, 'decline'])->name('team.decline');
 });
 
-// Coordinator only: manage head librarian accounts.
+// Coordinator only: manage scholar and head librarian accounts.
 Route::middleware(['auth', 'role:coordinator'])->group(function () {
+    Route::put('/team/scholars/{scholar}', [ScholarAdminController::class, 'update'])->name('scholars.update');
+    Route::post('/team/scholars/{scholar}/archive', [ScholarAdminController::class, 'archive'])->name('scholars.archive');
+    Route::post('/team/scholars/{scholar}/restore', [ScholarAdminController::class, 'restore'])->name('scholars.restore');
+    Route::delete('/team/scholars/{scholar}', [ScholarAdminController::class, 'destroy'])->name('scholars.destroy');
+
     Route::get('/heads', [HeadController::class, 'index'])->name('heads.index');
     Route::post('/heads', [HeadController::class, 'store'])->name('heads.store');
     Route::put('/heads/{head}', [HeadController::class, 'update'])->name('heads.update');
+    Route::post('/heads/{head}/archive', [HeadController::class, 'archive'])->name('heads.archive');
+    Route::post('/heads/{head}/restore', [HeadController::class, 'restore'])->name('heads.restore');
     Route::delete('/heads/{head}', [HeadController::class, 'destroy'])->name('heads.destroy');
 });
