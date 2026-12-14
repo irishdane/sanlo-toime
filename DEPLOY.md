@@ -118,8 +118,11 @@ If `deploy.sh` hangs on this server, use the quick update instead (it does the s
 without the maintenance page or reinstalling packages):
 
 ```bash
-cd ~/www/scholar_dtr && git pull --ff-only && php artisan migrate --force && rm -f bootstrap/cache/config.php bootstrap/cache/routes-v7.php bootstrap/cache/events.php storage/framework/views/*.php && echo updated
+cd ~/www/scholar_dtr && git pull --ff-only && php artisan migrate --force && php artisan optimize:clear && php artisan optimize && echo updated
 ```
+
+The last two steps throw away the old caches and build new ones. The cached settings, routes and
+pages make every request faster, so keep `php artisan optimize` at the end of every update.
 
 ## Sections, Head Librarians and the coordinator
 

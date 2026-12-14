@@ -2,8 +2,6 @@
 @section('title', 'Add DTR · Scholar DTR')
 
 @push('head')
-    {{-- Free in-browser OCR used to read photos/scans of the DTR --}}
-    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js" integrity="sha384-GJqSu7vueQ9qN0E9yLPb3Wtpd7OrgK8KmYzC8T1IysG1bcvxvIO4qtYR/D3A991F" crossorigin="anonymous"></script>
     <style>
         .day-card { border-left: 4px solid #e9ecef; }
         .day-card.flash { animation: day-flash 1.8s ease-out; }
@@ -52,8 +50,16 @@
                             <span class="fw-bold"><i class="bi bi-calendar-week me-1"></i> My duty schedule</span>
                             <a href="{{ route('schedule.edit') }}">change</a>
                         </div>
-                        @forelse ($user->dutySchedules as $d)
-                            <div class="d-flex justify-content-between"><span>{{ \App\Models\DutySchedule::DAYS[$d->day] }}</span><span>{{ $d->time_in }} – {{ $d->time_out }}</span></div>
+                        @php
+                            $clock = fn ($t) => \Illuminate\Support\Carbon::createFromFormat('H:i', substr($t, 0, 5))->format('g:i a');
+                        @endphp
+                        @forelse ($user->dutySchedules->groupBy('day') as $day => $times)
+                            <div class="d-flex justify-content-between gap-2">
+                                <span>{{ \App\Models\DutySchedule::DAYS[$day] }}</span>
+                                <span class="text-end">
+                                    @foreach ($times as $d)<span class="text-nowrap">{{ $clock($d->time_in) }} – {{ $clock($d->time_out) }}</span>@if (! $loop->last)<br>@endif @endforeach
+                                </span>
+                            </div>
                         @empty
                             <div class="text-muted">No duty days set. Rows start without a schedule.</div>
                         @endforelse
@@ -606,10 +612,26 @@ async function aiRead(file) {
 }
 
 /* Basic reader (in the browser, free, works offline-ish): good for printed text only. */
+
+/** Loads the free in-browser reader (Tesseract, a few MB) only when it is actually needed. */
+let tesseractLoading = null;
+function loadTesseract() {
+    if (window.Tesseract) return Promise.resolve();
+    return tesseractLoading ??= new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+        s.integrity = 'sha384-GJqSu7vueQ9qN0E9yLPb3Wtpd7OrgK8KmYzC8T1IysG1bcvxvIO4qtYR/D3A991F';
+        s.crossOrigin = 'anonymous';
+        s.onload = resolve;
+        s.onerror = () => { tesseractLoading = null; reject(new Error('Could not load the reader')); };
+        document.head.appendChild(s);
+    });
+}
 async function ocrRead(file) {
     $('ocr-status').textContent = 'Loading reader…';
     $('ocr-bar').style.width = '0%';
     try {
+        await loadTesseract();
         const { data } = await Tesseract.recognize(file, 'eng', {
             logger: (msg) => {
                 if (msg.status === 'recognizing text') {

@@ -16,7 +16,7 @@ class SecurityHeaders
         $response = $next($request);
 
         // Where the browser may load things from. The CDNs are for Bootstrap, the icons,
-        // the Nunito font and the scan reader (Tesseract and its language data).
+        // the Poppins font and the scan reader (Tesseract and its language data).
         $csp = implode('; ', [
             "default-src 'self'",
             "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.jsdelivr.net blob:",

@@ -54,7 +54,7 @@
             <span class="icon-tile sm"><i class="bi bi-person-plus"></i></span>
             <div>
                 <div class="fw-semibold">Waiting for your confirmation <span class="badge rounded-pill bg-ust-soft text-dark ms-1">{{ $pending->count() }}</span></div>
-                <div class="small text-muted fw-normal">These scholars chose your section. Confirm the ones who render duty with you, so you can see their DTR.</div>
+                <div class="small text-muted fw-normal">@if (auth()->user()->isCoordinator()) These scholars chose a section and are waiting to be confirmed. You or their Head Librarian can confirm them. @else These scholars chose your section. Confirm the ones who render duty with you, so you can see their DTR. @endif</div>
             </div>
         </div>
     </div>
@@ -91,7 +91,7 @@
             <span class="icon-tile sm"><i class="bi bi-table"></i></span>
             <div>
                 <div class="fw-semibold">Attendance for {{ $label }}</div>
-                <div class="small text-muted fw-normal">Click a scholar to see their full DTR and calendar. View only.</div>
+                <div class="small text-muted fw-normal">Click a scholar to see their full DTR and calendar.@unless (auth()->user()->isCoordinator()) View only.@endunless</div>
             </div>
         </div>
         <span class="badge rounded-pill bg-ust-soft text-dark">{{ $rows->count() }} {{ $rows->count() === 1 ? 'scholar' : 'scholars' }}</span>
@@ -108,7 +108,7 @@
                 <thead class="table-light">
                     <tr>
                         <th class="ps-3">Scholar</th>
-                        @if ($me->isCoordinator() || $sections->count() > 1)<th>Section</th>@endif
+                        @if ($me->isCoordinator() || $sections->count() > 1)<th class="d-none d-md-table-cell">Section</th>@endif
                         <th class="text-end">Present</th>
                         <th class="text-end">Absent</th>
                         <th class="text-end">Late</th>
@@ -121,17 +121,18 @@
                 @foreach ($rows as ['scholar' => $sc, 'summary' => $s, 'last' => $last])
                     <tr>
                         <td class="ps-3">
-                            <a href="{{ route('team.scholar', ['scholar' => $sc->id, 'month' => $month]) }}" class="fw-semibold text-decoration-none">{{ $sc->name }}</a>
+                            <a href="{{ route('team.scholar', ['scholar' => $sc->id, 'month' => $month]) }}" class="fw-semibold text-decoration-none text-nowrap">{{ $sc->name }}</a>
                             @if ($sc->student_no)<div class="small text-muted">{{ $sc->student_no }}</div>@endif
+                            @if ($me->isCoordinator() || $sections->count() > 1)<div class="small text-muted d-md-none">{{ $sc->section->name }}</div>@endif
                         </td>
-                        @if ($me->isCoordinator() || $sections->count() > 1)<td class="small">{{ $sc->section->name }}</td>@endif
-                        <td class="text-end">{{ $s['present'] }}<span class="text-muted small"> / {{ $s['total_days'] }}</span></td>
+                        @if ($me->isCoordinator() || $sections->count() > 1)<td class="small d-none d-md-table-cell">{{ $sc->section->name }}</td>@endif
+                        <td class="text-end text-nowrap">{{ $s['present'] }}<span class="text-muted small"> / {{ $s['total_days'] }}</span></td>
                         <td class="text-end {{ $s['total_absent'] ? 'text-danger fw-semibold' : 'text-muted' }}">
                             {{ $s['total_absent'] }}
                             @if ($s['late_absences'])<div class="small text-muted fw-normal" title="Every {{ \App\Support\DtrSummary::lateMinutesPerAbsence() }} min late = 1 absent">incl. {{ $s['late_absences'] }} from lates</div>@endif
                         </td>
                         <td class="text-end text-nowrap">
-                            @if ($s['late_days'])<span class="text-late fw-semibold">{{ $s['late_days'] }}×</span> <span class="small text-muted">{{ $s['late_minutes'] }} min</span>
+                            @if ($s['late_days'])<span class="text-late fw-semibold">{{ $s['late_days'] }} {{ $s['late_days'] == 1 ? 'day' : 'days' }}</span> <span class="small text-muted">· {{ $s['late_minutes'] }} min</span>
                             @else<span class="text-muted">0</span>@endif
                         </td>
                         <td class="text-end text-nowrap {{ $s['undertime_minutes'] ? 'text-late' : 'text-muted' }}">{{ $s['undertime_minutes'] }} min</td>

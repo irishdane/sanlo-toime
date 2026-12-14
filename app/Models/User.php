@@ -118,6 +118,9 @@ class User extends Authenticatable
     }
 
     /** The sections a head librarian looks after. */
+    /** Cached ids of headSections() for this request. */
+    private ?array $headSectionIds = null;
+
     public function headSections(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
     {
         return $this->belongsToMany(Section::class, 'head_section')->orderBy('name');
@@ -132,7 +135,10 @@ class User extends Authenticatable
             return $query;
         }
         if ($this->isHead()) {
-            return $query->whereIn('section_id', $this->headSections()->pluck('sections.id'));
+            // Asked for more than once per page (menu badge + team list): look the sections up once.
+            $this->headSectionIds ??= $this->headSections()->pluck('sections.id')->all();
+
+            return $query->whereIn('section_id', $this->headSectionIds);
         }
 
         return $query->whereRaw('1 = 0');

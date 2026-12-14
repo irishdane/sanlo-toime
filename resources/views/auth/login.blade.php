@@ -14,7 +14,7 @@
             </div>
 
             <h1 class="h3 mb-1">Sign in</h1>
-            <p class="text-muted mb-4">Welcome back, scholar. Sign in to view your DTR.</p>
+            <p class="text-muted mb-4">Welcome back! Sign in to view your DTR or your scholars' records.</p>
 
             @include('partials.flash')
 

@@ -5,169 +5,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>@yield('title', 'Scholar DTR')</title>
+    <meta name="theme-color" content="#121417">
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
     <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" integrity="sha384-XGjxtQfXaH2tnPFa9x+ruJTuLE3Aa6LhHSWRr1XeTyhezb4abCG4ccI5AkVDxqC+" crossorigin="anonymous">
-    <style>
-        /* ============ Theme: charcoal + UST gold ============ */
-        :root {
-            --ust-gold: #FDB813;
-            --ust-gold-dark: #E3A300;
-            --ust-gold-soft: #FFF6DA;
-            --ink: #121417;          /* top bar */
-            --side: #2B2F36;         /* sidebar */
-            --side-2: #353A42;
-            --panel: #1E2126;        /* welcome strip */
-            --page: #F3F4F6;
-            --line: #E5E7EB;
-            --bs-body-font-family: 'Poppins', system-ui, sans-serif;
-            --bs-body-bg: var(--page);
-            --bs-body-color: #1F2328;
-            --bs-body-font-size: .925rem;
-            --bs-link-color-rgb: 158, 108, 0;
-            --bs-link-hover-color-rgb: 110, 76, 0;
-            --bs-border-color: var(--line);
-            --bs-border-radius: .5rem;
-            --bs-border-radius-lg: .75rem;
-            --topbar-h: 64px;
-            --sidebar-w: 260px;
-        }
-        h1, h2, h3, .h1, .h2, .h3, .h4, .fw-800 { font-weight: 700; letter-spacing: -.01em; }
-        .h5, .h6 { font-weight: 600; }
-        .text-ust { color: #B07F00 !important; }
-        .bg-ust { background-color: var(--ust-gold) !important; }
-        .bg-ust-soft { background-color: var(--ust-gold-soft) !important; }
-        thead th { white-space: nowrap; }
-
-        /* Buttons */
-        .btn { font-weight: 500; }
-        .btn-ust {
-            --bs-btn-color: #111; --bs-btn-bg: var(--ust-gold); --bs-btn-border-color: var(--ust-gold);
-            --bs-btn-hover-color: #000; --bs-btn-hover-bg: var(--ust-gold-dark); --bs-btn-hover-border-color: var(--ust-gold-dark);
-            --bs-btn-active-color: #000; --bs-btn-active-bg: #CF9500; --bs-btn-active-border-color: #CF9500;
-            --bs-btn-disabled-bg: var(--ust-gold); --bs-btn-disabled-border-color: var(--ust-gold);
-            --bs-btn-focus-shadow-rgb: 253, 184, 19; font-weight: 600;
-        }
-        .btn-outline-ust {
-            --bs-btn-color: #8A6100; --bs-btn-border-color: var(--ust-gold);
-            --bs-btn-hover-color: #111; --bs-btn-hover-bg: var(--ust-gold); --bs-btn-hover-border-color: var(--ust-gold);
-            --bs-btn-active-color: #111; --bs-btn-active-bg: var(--ust-gold-dark); --bs-btn-active-border-color: var(--ust-gold-dark);
-            --bs-btn-focus-shadow-rgb: 253, 184, 19;
-        }
-        .btn-white { --bs-btn-bg: #fff; --bs-btn-border-color: var(--line); --bs-btn-hover-bg: #F9FAFB; --bs-btn-hover-border-color: #D1D5DB; }
-
-        /* Forms */
-        .form-control, .form-select { background-color: #fff; }
-        .form-control:focus, .form-select:focus, .form-check-input:focus {
-            border-color: var(--ust-gold); box-shadow: 0 0 0 .2rem rgba(253, 184, 19, .28);
-        }
-        .form-check-input:checked { background-color: var(--ust-gold-dark); border-color: var(--ust-gold-dark); }
-        .form-label { font-weight: 500; }
-
-        /* ============ App shell ============ */
-        .topbar { height: var(--topbar-h); background: var(--ink); border-bottom: 3px solid var(--ust-gold); z-index: 1040; }
-        .brand { color: #fff; text-decoration: none; line-height: 1.05; }
-        .brand:hover { color: #fff; }
-        .brand-mark { width: 38px; height: 38px; border-radius: 10px; background: var(--ust-gold); color: #111;
-                      display: inline-flex; align-items: center; justify-content: center; font-size: 1.2rem; }
-        .brand-caption { font-size: .62rem; letter-spacing: .12em; text-transform: uppercase; color: #9CA3AF; }
-        .brand-name { font-size: 1.2rem; font-weight: 700; }
-        .brand-name span { color: var(--ust-gold); }
-        .topbar .icon-btn { color: #E5E7EB; border: 1px solid #3A3F47; width: 40px; height: 40px; display: inline-flex;
-                            align-items: center; justify-content: center; border-radius: 8px; background: transparent; }
-        .topbar .icon-btn:hover { background: #22262C; color: #fff; }
-        .avatar { width: 36px; height: 36px; border-radius: 50%; background: var(--ust-gold); color: #111; font-weight: 700;
-                  display: inline-flex; align-items: center; justify-content: center; font-size: .95rem; }
-        .user-toggle { color: #E5E7EB; text-decoration: none; }
-        .user-toggle:hover { color: #fff; }
-
-        .sidebar { --bs-offcanvas-bg: var(--side); --bs-offcanvas-width: var(--sidebar-w); color: #D1D5DB; }
-        .sidebar .offcanvas-header { border-bottom: 1px solid var(--side-2); }
-        .menu-label { font-size: .72rem; font-weight: 600; letter-spacing: .1em; color: #8B929C; text-transform: uppercase; padding: 0 1.25rem; margin: 1.25rem 0 .5rem; }
-        .side-link { display: flex; align-items: center; gap: .85rem; padding: .7rem 1.25rem; color: #D1D5DB; text-decoration: none;
-                     border-left: 3px solid transparent; font-weight: 500; }
-        .side-link i { color: var(--ust-gold); font-size: 1.1rem; width: 1.2rem; text-align: center; }
-        .side-link:hover { background: var(--side-2); color: #fff; }
-        .side-link.active { background: rgba(253, 184, 19, .12); color: #fff; border-left-color: var(--ust-gold); }
-        .side-foot { border-top: 1px solid var(--side-2); background: #252930; padding: 1rem 1.25rem; font-size: .8rem; }
-        .side-foot .who { color: #fff; font-weight: 600; text-transform: uppercase; font-size: .8rem; }
-
-        body.has-shell { padding-top: var(--topbar-h); }
-        .app-main { min-height: calc(100vh - var(--topbar-h)); display: flex; flex-direction: column; }
-        .app-content { flex: 1; padding: 1.5rem; }
-        @media (min-width: 992px) {
-            .sidebar-wrap { position: fixed; top: var(--topbar-h); bottom: 0; left: 0; width: var(--sidebar-w); background: var(--side); z-index: 1030; }
-            .sidebar-wrap .offcanvas-lg { height: 100%; display: flex; flex-direction: column; }
-            .sidebar-wrap .offcanvas-body { flex-grow: 1 !important; overflow-y: auto; }
-            .app-main { margin-left: var(--sidebar-w); }
-            .app-content { padding: 1.75rem 2rem; }
-        }
-        @media (max-width: 575.98px) { .app-content { padding: 1rem; } }
-
-        /* ============ Building blocks ============ */
-        .card { --bs-card-bg: #fff; border: 1px solid var(--line); box-shadow: 0 1px 2px rgba(16, 24, 40, .04); }
-        .card-header { background: #fff; font-weight: 600; border-bottom-color: var(--line); }
-        .card-accent { border-top: 4px solid var(--ust-gold); }
-        .list-group { --bs-list-group-bg: #fff; }
-        .dropdown-menu { --bs-dropdown-bg: #fff; border-color: var(--line); box-shadow: 0 10px 25px rgba(0,0,0,.08); }
-
-        /* Section header: gold tile + title + subtitle */
-        .section-head { display: flex; align-items: center; gap: 1rem; }
-        .icon-tile { width: 48px; height: 48px; border-radius: 12px; background: var(--ust-gold); color: #111;
-                     display: inline-flex; align-items: center; justify-content: center; font-size: 1.35rem; flex-shrink: 0; }
-        .icon-tile.sm { width: 38px; height: 38px; border-radius: 10px; font-size: 1.05rem; }
-        .icon-tile.dark { background: #2B2F36; color: var(--ust-gold); }
-        .section-title { font-size: 1.35rem; font-weight: 700; margin: 0; }
-        .section-sub { color: #6B7280; margin: 0; }
-
-        /* Dark welcome strip */
-        .welcome-strip { background: var(--panel); color: #fff; border-radius: .9rem; padding: 1.1rem 1.4rem; box-shadow: 0 6px 18px rgba(0,0,0,.12); }
-        .welcome-strip .eyebrow { font-size: .7rem; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: #D1D5DB; }
-        .welcome-strip .big { font-weight: 600; font-size: 1.1rem; line-height: 1.3; }
-        .welcome-strip .muted { color: #9CA3AF; font-size: .8rem; }
-        .welcome-strip .gold { color: var(--ust-gold); }
-        .welcome-strip .divide { border-left: 1px solid #3A3F47; }
-
-        /* Stats */
-        .stat-card { border-top: 4px solid var(--ust-gold); }
-        .stat-card .stat-icon { width: 40px; height: 40px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 1.15rem; }
-        .stat-card .stat-value { font-size: 1.6rem; font-weight: 700; line-height: 1.1; }
-        .stat-label { font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; color: #6B7280; font-weight: 600; }
-        @media (max-width: 575.98px) {
-            .stat-card .stat-icon { width: 34px; height: 34px; font-size: 1rem; }
-            .stat-card .stat-value { font-size: 1.3rem; }
-        }
-
-        .step-num { width: 28px; height: 28px; border-radius: 8px; background: var(--ust-gold); color: #111;
-                    font-weight: 700; display: inline-flex; align-items: center; justify-content: center; font-size: .85rem; }
-        .brand-badge { width: 34px; height: 34px; border-radius: 50%; background: #2B2F36; color: var(--ust-gold);
-                       display: inline-flex; align-items: center; justify-content: center; font-weight: 700; }
-
-        /* Status colours */
-        .badge { font-weight: 600; }
-        .badge-regular { background: #E7F6EC; color: #1E7B45; }
-        .badge-swap { background: #EFEAFB; color: #5A3FB0; }
-        .badge-change_sched { background: #E3F1FA; color: #0B6A92; }
-        .badge-absent { background: #FDE8EA; color: #B42335; }
-        .badge-holiday { background: #EEF0F3; color: #4B5563; }
-        .text-late { color: #C2410C !important; }
-        .row-late { --bs-table-bg: #FFF8EB; }
-        .row-absent { --bs-table-bg: #FEF2F3; }
-        .needs-input { border-color: var(--ust-gold-dark) !important; background-color: var(--ust-gold-soft) !important; }
-
-        .table > :not(caption) > * > * { vertical-align: middle; padding-top: .7rem; padding-bottom: .7rem; }
-        .table thead th { font-size: .72rem; letter-spacing: .05em; color: #6B7280; font-weight: 600; background: #F9FAFB; }
-        .empty-state i { font-size: 2.6rem; color: var(--ust-gold-dark); }
-        .app-footer { color: #9CA3AF; font-size: .78rem; border-top: 1px solid var(--line); padding: 1rem 2rem; }
-
-        @media print {
-            .topbar, .sidebar-wrap, .app-footer, .no-print { display: none !important; }
-            body.has-shell { padding-top: 0; background: #fff; }
-            .app-main { margin-left: 0 !important; }
-            .welcome-strip { background: #fff; color: #000; box-shadow: none; border: 1px solid #ddd; }
-        }
-    </style>
+    <link href="{{ asset('css/app.css') }}?v={{ filemtime(public_path('css/app.css')) }}" rel="stylesheet">
     @stack('head')
 </head>
 <body class="@auth has-shell @endauth">
@@ -252,7 +97,11 @@
 
                 <div class="menu-label">Quick help</div>
                 <div class="px-4 small" style="color:#9CA3AF">
-                    @if ($isStaff)
+                    @if ($authUser->isCoordinator())
+                        <p class="mb-2"><i class="bi bi-dot text-warning"></i>Confirm new scholars in any section.</p>
+                        <p class="mb-2"><i class="bi bi-dot text-warning"></i>Click a name to see their DTR.</p>
+                        <p class="mb-0"><i class="bi bi-dot text-warning"></i>Use Manage to edit, archive or delete an account.</p>
+                    @elseif ($isStaff)
                         <p class="mb-2"><i class="bi bi-dot text-warning"></i>Confirm scholars who chose your section.</p>
                         <p class="mb-2"><i class="bi bi-dot text-warning"></i>Click a name to see their DTR.</p>
                         <p class="mb-0"><i class="bi bi-dot text-warning"></i>Records are view only.</p>

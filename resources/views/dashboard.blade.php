@@ -11,6 +11,7 @@
     $readOnly = $readOnly ?? false;
     $link = fn (string $m) => $readOnly ? route('team.scholar', ['scholar' => $user->id, 'month' => $m]) : route('dashboard', ['month' => $m]);
     $firstName = explode(' ', trim($user->name))[0];
+    $clock = fn (?string $t) => $t ? Carbon::createFromFormat('H:i', substr($t, 0, 5))->format('g:i a') : '—';
     $hour = now()->hour;
     $greeting = $hour < 12 ? 'Good morning' : ($hour < 18 ? 'Good afternoon' : 'Good evening');
 
@@ -27,7 +28,8 @@
     $absentSub = $s['late_absences']
         ? $plural($s['absent'], 'day').' + '.$s['late_absences'].' from lates'
         : ($s['absent'] == 1 ? 'day' : 'days');
-    $lateSub = $s['late_minutes'].' min total ('.DtrSummary::hm($s['late_minutes']).')';
+    $withHours = fn (int $min) => $min >= 60 ? ' ('.DtrSummary::hm($min).')' : '';
+    $lateSub = $s['late_minutes'].' min total'.$withHours($s['late_minutes']);
     if ($per && $s['late_absences']) {
         $lateSub .= ' = '.$plural($s['late_absences'], 'absence');
     }
@@ -42,7 +44,7 @@
         ['Change of schedule', $s['change_sched'], $s['change_sched'] == 1 ? 'day' : 'days', 'bi-shuffle', '#E3F1FA', '#0B6A92'],
         ['Absent', $s['total_absent'], $absentSub, 'bi-x-circle', '#FDE8EA', '#B42335'],
         ['Late', $s['late_days'].' '.($s['late_days'] == 1 ? 'day' : 'days'), $lateSub, 'bi-alarm', '#FFEDD5', '#C2410C'],
-        ['Undertime', $s['undertime_minutes'].' min', DtrSummary::hm($s['undertime_minutes']).($s['missed_duty_times'] ? ' · incl. '.$s['missed_duty_times'].' missed duty time'.($s['missed_duty_times'] > 1 ? 's' : '') : ''), 'bi-hourglass-split', '#FFF1E0', '#A35200'],
+        ['Undertime', $s['undertime_minutes'].' min', ($s['undertime_minutes'] >= 60 ? DtrSummary::hm($s['undertime_minutes']) : 'left early').($s['missed_duty_times'] ? ' · incl. '.$plural($s['missed_duty_times'], 'missed duty time') : ''), 'bi-hourglass-split', '#FFF1E0', '#A35200'],
         ['Hours rendered', DtrSummary::hm($s['minutes_rendered']), 'time in → time out', 'bi-stopwatch', '#EEF0F3', '#2B2F36'],
     ];
 @endphp
@@ -96,7 +98,7 @@
                     </div>
                     <div class="muted mt-1">
                         @if ($s['total_absent'] === 0 && $s['late_days'] === 0) Perfect record: no absences, no lates
-                        @else {{ $s['late_days'] }} late · {{ $s['total_absent'] }} absent @if ($s['late_absences']) ({{ $s['late_absences'] }} from lates) @endif @endif
+                        @else {{ $plural($s['late_days'], 'late day') }} · {{ $s['total_absent'] }} absent @if ($s['late_absences']) ({{ $s['late_absences'] }} from lates) @endif @endif
                     </div>
                 @else
                     <div class="big">No records yet</div>
@@ -297,9 +299,9 @@
                             @endif
                         </td>
                         <td><span class="badge rounded-pill badge-{{ $e->status }}">{{ $e->statusLabel() }}</span></td>
-                        <td class="text-muted text-nowrap">{{ $e->sched_in && $e->sched_out ? $e->sched_in.' – '.$e->sched_out : '—' }}</td>
-                        <td>{{ $e->time_in ?? '—' }}</td>
-                        <td>{{ $e->time_out ?? '—' }}</td>
+                        <td class="text-muted text-nowrap">{{ $e->sched_in && $e->sched_out ? $clock($e->sched_in).' – '.$clock($e->sched_out) : '—' }}</td>
+                        <td class="text-nowrap">{{ $clock($e->time_in) }}</td>
+                        <td class="text-nowrap">{{ $clock($e->time_out) }}</td>
                         <td class="text-end text-nowrap">
                             @if ($e->late_minutes)<span class="fw-semibold text-late">{{ $e->late_minutes }} min</span>
                             @elseif (! in_array($e->status, ['absent', 'holiday']))<span class="text-success small"><i class="bi bi-check-circle"></i> On time</span>
