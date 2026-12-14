@@ -20,15 +20,28 @@
     $prev = $current->copy()->subMonth()->format('Y-m');
     $next = $current->copy()->addMonth()->format('Y-m');
 
-    $attendance = $s['total_days'] ? round($s['present'] / $s['total_days'] * 100) : null;
+    // Absences from lates (every N minutes late = 1 absent) count against attendance too.
+    $attendance = $s['total_days'] ? round(max(0, $s['total_days'] - $s['total_absent']) / $s['total_days'] * 100) : null;
+    $per = DtrSummary::lateMinutesPerAbsence();
+    $plural = fn (int $n, string $word) => $n.' '.$word.($n == 1 ? '' : 's');
+    $absentSub = $s['late_absences']
+        ? $plural($s['absent'], 'day').' + '.$s['late_absences'].' from lates'
+        : ($s['absent'] == 1 ? 'day' : 'days');
+    $lateSub = $s['late_minutes'].' min total ('.DtrSummary::hm($s['late_minutes']).')';
+    if ($per && $s['late_absences']) {
+        $lateSub .= ' = '.$plural($s['late_absences'], 'absence');
+    }
+    if ($per && $s['late_toward_next'] !== null && $s['late_minutes']) {
+        $lateSub .= ' · '.($per - $s['late_toward_next']).' min more = '.($s['late_absences'] ? 'another absence' : '1 absent');
+    }
 
     $cards = [
         ['Days present', $s['present'], 'of '.$s['total_days'].' duty days'.($s['holiday'] ? ' · '.$s['holiday'].' holiday' : ''), 'bi-person-check', '#FFF6DA', '#9E6C00'],
         ['Regular schedule', $s['regular'], $s['regular_on_time'].' on time', 'bi-calendar-check', '#E7F6EC', '#1E7B45'],
         ['Swapped', $s['swap'], $s['swap'] == 1 ? 'day' : 'days', 'bi-arrow-left-right', '#EFEAFB', '#5A3FB0'],
         ['Change of schedule', $s['change_sched'], $s['change_sched'] == 1 ? 'day' : 'days', 'bi-shuffle', '#E3F1FA', '#0B6A92'],
-        ['Absent', $s['absent'], $s['absent'] == 1 ? 'day' : 'days', 'bi-x-circle', '#FDE8EA', '#B42335'],
-        ['Late', $s['late_days'].' '.($s['late_days'] == 1 ? 'day' : 'days'), $s['late_minutes'].' min total ('.DtrSummary::hm($s['late_minutes']).')', 'bi-alarm', '#FFEDD5', '#C2410C'],
+        ['Absent', $s['total_absent'], $absentSub, 'bi-x-circle', '#FDE8EA', '#B42335'],
+        ['Late', $s['late_days'].' '.($s['late_days'] == 1 ? 'day' : 'days'), $lateSub, 'bi-alarm', '#FFEDD5', '#C2410C'],
         ['Undertime', $s['undertime_minutes'].' min', DtrSummary::hm($s['undertime_minutes']), 'bi-hourglass-split', '#FFF1E0', '#A35200'],
         ['Hours rendered', DtrSummary::hm($s['minutes_rendered']), 'time in → time out', 'bi-stopwatch', '#EEF0F3', '#2B2F36'],
     ];
@@ -82,8 +95,8 @@
                         <div class="progress-bar bg-ust" style="width: {{ $attendance }}%"></div>
                     </div>
                     <div class="muted mt-1">
-                        @if ($s['absent'] === 0 && $s['late_days'] === 0) Perfect record: no absences, no lates
-                        @else {{ $s['late_days'] }} late · {{ $s['absent'] }} absent @endif
+                        @if ($s['total_absent'] === 0 && $s['late_days'] === 0) Perfect record: no absences, no lates
+                        @else {{ $s['late_days'] }} late · {{ $s['total_absent'] }} absent @if ($s['late_absences']) ({{ $s['late_absences'] }} from lates) @endif @endif
                     </div>
                 @else
                     <div class="big">No records yet</div>

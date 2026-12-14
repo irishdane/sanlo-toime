@@ -126,7 +126,10 @@
                         </td>
                         @if ($me->isCoordinator() || $sections->count() > 1)<td class="small">{{ $sc->section->name }}</td>@endif
                         <td class="text-end">{{ $s['present'] }}<span class="text-muted small"> / {{ $s['total_days'] }}</span></td>
-                        <td class="text-end {{ $s['absent'] ? 'text-danger fw-semibold' : 'text-muted' }}">{{ $s['absent'] }}</td>
+                        <td class="text-end {{ $s['total_absent'] ? 'text-danger fw-semibold' : 'text-muted' }}">
+                            {{ $s['total_absent'] }}
+                            @if ($s['late_absences'])<div class="small text-muted fw-normal" title="Every {{ \App\Support\DtrSummary::lateMinutesPerAbsence() }} min late = 1 absent">incl. {{ $s['late_absences'] }} from lates</div>@endif
+                        </td>
                         <td class="text-end text-nowrap">
                             @if ($s['late_days'])<span class="text-late fw-semibold">{{ $s['late_days'] }}×</span> <span class="small text-muted">{{ $s['late_minutes'] }} min</span>
                             @else<span class="text-muted">0</span>@endif

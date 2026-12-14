@@ -70,6 +70,9 @@ return [
     | since the code is public). Nobody else can sign up with it, and
     | `php artisan dtr:coordinator` creates or assigns this account.
     */
+    // Every this many minutes late in a month counts as 1 absence (0 turns the rule off).
+    'late_minutes_per_absence' => (int) env('LATE_MINUTES_PER_ABSENCE', 240),
+
     'coordinator_email' => strtolower(trim((string) env('COORDINATOR_EMAIL', ''))) ?: null,
 
     'timezone' => 'Asia/Manila',
