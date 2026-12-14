@@ -6,6 +6,11 @@
     <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js" integrity="sha384-GJqSu7vueQ9qN0E9yLPb3Wtpd7OrgK8KmYzC8T1IysG1bcvxvIO4qtYR/D3A991F" crossorigin="anonymous"></script>
     <style>
         .day-card { border-left: 4px solid #e9ecef; }
+        .day-card.flash { animation: day-flash 1.8s ease-out; }
+        @keyframes day-flash { 0%, 40% { box-shadow: 0 0 0 3px var(--ust-gold, #FDB813); } 100% { box-shadow: none; } }
+        .add-bar { background: #FFFBEB; border: 1px dashed #F5D277; }
+        .add-bar .chip { border: 1px solid #F5D277; background: #fff; border-radius: 999px; padding: .15rem .6rem; margin: .15rem .2rem 0 0; font-size: .8rem; }
+        .add-bar .chip:hover { background: var(--ust-gold, #FDB813); }
         .day-card.is-late { border-left-color: #F08C00; background: #FFFAF0; }
         .day-card.is-absent { border-left-color: #DC3545; background: #FFF7F8; }
         .day-card.is-holiday { border-left-color: #9CA3AF; background: #F8F9FA; }
@@ -106,7 +111,22 @@
             <div id="rows" class="d-grid gap-2"></div>
             <div id="empty" class="text-center text-muted py-5 empty-state">
                 <i class="bi bi-calendar2-plus d-block mb-2"></i>
-                No days yet. Click <strong>Fill my duty days</strong>, <strong>Add one day</strong>, or scan your DTR.
+                No days yet. Click <strong>Fill my duty days</strong>, scan your DTR, or add a day below.
+            </div>
+
+            {{-- Add a day by hand: for days the scan missed or read wrong --}}
+            <div class="add-bar rounded-3 p-3 mt-3 mb-3">
+                <div class="d-flex flex-wrap align-items-end gap-2">
+                    <div class="flex-grow-1" style="max-width: 24rem">
+                        <label class="form-label small fw-semibold mb-1" for="add-date"><i class="bi bi-plus-circle text-ust"></i> Missing a day? Add it by hand</label>
+                        <div class="input-group">
+                            <input type="date" id="add-date" class="form-control" aria-label="Date to add">
+                            <button type="button" id="add-date-btn" class="btn btn-ust"><i class="bi bi-plus-lg me-1"></i>Add day</button>
+                        </div>
+                    </div>
+                    <div class="small text-muted pb-1">Picked a date that's already listed? It jumps to that day so you can fix it.</div>
+                </div>
+                <div id="missing" class="small mt-2"></div>
             </div>
         </div>
         <div class="card-footer bg-white d-flex justify-content-between align-items-center py-3">
@@ -181,11 +201,13 @@ function render() {
                         : `<span class="text-success fw-semibold"><i class="bi bi-check-circle-fill"></i> On time</span>`)
                 : inp('late_minutes', 'number', false, '', 'min="0" placeholder="min" style="max-width:6rem"');
 
-        return `<div class="card day-card ${absent ? 'is-' + r.status : late > 0 ? 'is-late' : ''}">
+        const future = r.date > TODAY ? ` <span class="text-danger text-nowrap" title="This date hasn't happened yet. Check the month and year.">· future date</span>` : '';
+
+        return `<div class="card day-card ${absent ? 'is-' + r.status : late > 0 ? 'is-late' : ''}" data-date="${esc(r.date)}">
             <div class="card-body py-2 px-3">
                 <div class="row g-2 align-items-end">
                     <div class="col-6 col-md-3">
-                        <label class="form-label">${day}</label>${inp('date', 'date')}
+                        <label class="form-label">${day}${future}</label>${inp('date', 'date')}
                     </div>
                     <div class="col-6 col-md-3">
                         <label class="form-label">Status</label>
@@ -229,7 +251,67 @@ function render() {
            ${holidays ? `<span class="badge rounded-pill badge-holiday">Holiday ${holidays}</span>` : ''}
            <span class="badge rounded-pill" style="background:#FFE8D9;color:#D9480F">Late ${lateRows.length} day(s) · ${lateMin} min</span>`
         : '';
+
+    renderAddBar();
 }
+
+/* ---------- Adding a day by hand ---------- */
+
+const TODAY = @json(now()->toDateString());
+
+/** Duty days of the chosen month, up to today, that have no row yet. */
+function missingDutyDays() {
+    const { y, m, days } = monthParts();
+    const out = [];
+    for (let d = 1; d <= days; d++) {
+        const date = `${y}-${pad(m)}-${pad(d)}`;
+        if (date > TODAY) break;
+        if (schedOf(date) && !rows.some(r => r.date === date)) out.push(date);
+    }
+    return out;
+}
+
+function renderAddBar() {
+    const missing = missingDutyDays();
+    const label = (date) => new Date(date + 'T00:00').toLocaleDateString('en', { weekday: 'short', month: 'short', day: 'numeric' });
+
+    // Suggest the first missing duty day, else the day after the last row, else the 1st of the month.
+    const { y, m } = monthParts();
+    if (!$('add-date').value || rows.some(r => r.date === $('add-date').value)) {
+        const last = rows.length ? rows[rows.length - 1].date : null;
+        const next = last ? new Date(new Date(last + 'T00:00').getTime() + 86400000) : null;
+        $('add-date').value = missing[0]
+            ?? (next ? `${next.getFullYear()}-${pad(next.getMonth() + 1)}-${pad(next.getDate())}` : `${y}-${pad(m)}-01`);
+    }
+
+    $('missing').innerHTML = !Object.keys(WEEK).length || !rows.length ? ''
+        : missing.length
+            ? `<span class="text-muted">Duty days with no row yet:</span>
+               ${missing.map(d => `<button type="button" class="chip" data-add="${d}" title="Add ${label(d)}"><i class="bi bi-plus"></i>${label(d)}</button>`).join('')}`
+            : `<span class="text-success"><i class="bi bi-check-circle-fill"></i> Every duty day up to today has a row.</span>`;
+}
+
+/** Adds the date (or jumps to it if it's already listed), then highlights that day. */
+function addDay(date) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '')) { $('add-date').focus(); return; }
+    if (!rows.some(r => r.date === date)) {
+        upsert(newRow(date));
+        render();
+    }
+    const card = document.querySelector(`.day-card[data-date="${date}"]`);
+    if (card) {
+        card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        card.classList.remove('flash'); void card.offsetWidth; card.classList.add('flash');
+        card.querySelector('[data-f="time_in"]:not([disabled])')?.focus({ preventScroll: true });
+    }
+}
+
+$('add-date-btn').onclick = () => addDay($('add-date').value);
+$('add-date').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addDay($('add-date').value); } });
+document.addEventListener('click', (e) => {
+    const chip = e.target.closest('[data-add]');
+    if (chip) addDay(chip.dataset.add);
+});
 
 // Keep JS state in sync while typing; re-render (late minutes, colours) once a field is committed.
 document.addEventListener('input', (e) => {
@@ -268,9 +350,9 @@ $('add-row').onclick = () => {
     if (last && last.startsWith(`${y}-${pad(m)}`)) d = Math.min(days, +last.slice(8) + 1);
     let date = `${y}-${pad(m)}-${pad(d)}`;
     if (rows.some(r => r.date === date)) date = `${y}-${pad(m)}-${pad(days)}`;
-    upsert(newRow(date));
-    render();
+    addDay(date);
 };
+$('month').addEventListener('change', () => { $('add-date').value = ''; renderAddBar(); });
 $('clear-rows').onclick = () => { if (!rows.length || confirm('Remove all rows from this form?')) { rows = []; render(); } };
 
 /* ---------- Scanning (OCR) ---------- */
