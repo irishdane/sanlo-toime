@@ -37,14 +37,14 @@ class DutyScheduleTest extends TestCase
         $user = User::factory()->create(['schedule_set_at' => null]);
         $days = [];
         foreach (range(1, 7) as $d) {
-            $days[$d] = ['duty' => $d <= 6 ? '1' : '0', 'time_in' => $d === 6 ? '13:00' : '08:00', 'time_out' => '17:00'];
+            $days[$d] = ['duty' => $d <= 6 ? '1' : '0', 'times' => [['in' => $d === 6 ? '13:00' : '08:00', 'out' => '17:00']]];
         }
 
         $this->actingAs($user)->put('/schedule', ['days' => $days])->assertRedirect(route('dashboard'));
 
         $map = $user->fresh()->scheduleMap();
         $this->assertSame([1, 2, 3, 4, 5, 6], array_keys($map));
-        $this->assertSame(['in' => '13:00', 'out' => '17:00'], $map[6]);
+        $this->assertSame([['in' => '13:00', 'out' => '17:00']], $map[6]);
         $this->assertNotNull($user->fresh()->schedule_set_at);
         $this->actingAs($user)->get('/dashboard')->assertOk();
     }
@@ -65,12 +65,12 @@ class DutyScheduleTest extends TestCase
         $user = User::factory()->create(['schedule_set_at' => null]);
 
         $this->actingAs($user)->from('/schedule')
-            ->put('/schedule', ['days' => [1 => ['duty' => '1', 'time_in' => '', 'time_out' => '']]])
-            ->assertSessionHasErrors('days.1.time_in');
+            ->put('/schedule', ['days' => [1 => ['duty' => '1', 'times' => [['in' => '', 'out' => '']]]]])
+            ->assertSessionHasErrors('days.1.times.0.in');
 
         $this->actingAs($user)->from('/schedule')
-            ->put('/schedule', ['days' => [1 => ['duty' => '1', 'time_in' => '17:00', 'time_out' => '08:00']]])
-            ->assertSessionHasErrors('days.1.time_out');
+            ->put('/schedule', ['days' => [1 => ['duty' => '1', 'times' => [['in' => '17:00', 'out' => '08:00']]]]])
+            ->assertSessionHasErrors('days.1.times.0.out');
 
         $this->assertNull($user->fresh()->schedule_set_at);
     }

@@ -29,6 +29,7 @@ For every day row, return:
   - "absent" if there are no times and the row says absent.
 Skip rows that are completely blank or only have the name with no times and no remark.
 A bracket or arrow spanning two rows means the note applies to each of those rows.
+Some scholars have two duties in one day (e.g. 8:00-10:00 and 4:00-6:00): if a date has two or more rows, or the sheet has separate morning and afternoon IN/OUT columns, return each filled time pair as its own row with the same day, in time order.
 Also return the month (1-12) and year written on the sheet, or 0 if not shown.
 Do not guess digits you cannot see; leave them empty instead.
 TXT;
@@ -168,6 +169,7 @@ TXT;
         };
 
         $rows = [];
+        $perDay = [];
         foreach ((array) ($data['rows'] ?? []) as $r) {
             if (! is_array($r)) {
                 continue;
@@ -185,7 +187,13 @@ TXT;
             if ($kind === 'worked' && $in === '' && $out === '') {
                 continue; // nothing to record
             }
-            $rows[$day] = [
+            // A day can have several duty times (rows); drop exact repeats and keep at most MAX_SHIFTS.
+            $key = "$day|$in|$out|$kind";
+            if (isset($rows[$key]) || ($perDay[$day] ?? 0) >= \App\Models\DtrEntry::MAX_SHIFTS) {
+                continue;
+            }
+            $perDay[$day] = ($perDay[$day] ?? 0) + 1;
+            $rows[$key] = [
                 'day' => $day,
                 'time_in' => $in,
                 'time_out' => $out,
@@ -193,7 +201,8 @@ TXT;
                 'kind' => $kind,
             ];
         }
-        ksort($rows);
+        // By day, keeping the order the sheet gave within a day.
+        $rows = collect(array_values($rows))->sortBy('day')->values()->all();
 
         $month = (int) ($data['month'] ?? 0);
         $year = (int) ($data['year'] ?? 0);
@@ -201,7 +210,7 @@ TXT;
         return [
             'month' => $month >= 1 && $month <= 12 ? $month : 0,
             'year' => $year >= 2000 && $year <= 2100 ? $year : 0,
-            'rows' => array_values($rows),
+            'rows' => $rows,
         ];
     }
 }

@@ -20,10 +20,21 @@ class DtrEntry extends Model
     public const NO_TIME_STATUSES = ['absent', 'holiday'];
 
     protected $fillable = [
-        'user_id', 'dtr_upload_id', 'date', 'status',
+        'user_id', 'dtr_upload_id', 'date', 'shift', 'status',
         'sched_in', 'sched_out', 'time_in', 'time_out',
         'late_minutes', 'undertime_minutes', 'remarks',
     ];
+
+    /** Most scholars have one duty time a day; some have two or three (e.g. 8–10am and 4–6pm). */
+    public const MAX_SHIFTS = 3;
+
+    protected $casts = ['shift' => 'integer'];
+
+    /** "1st", "2nd", "3rd": which duty time of the day this is. */
+    public function shiftLabel(): string
+    {
+        return [1 => '1st', 2 => '2nd', 3 => '3rd'][$this->shift] ?? $this->shift.'th';
+    }
 
     protected static function booted(): void
     {

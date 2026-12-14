@@ -3,7 +3,7 @@
 @section('content')
 <div class="row justify-content-center">
 <div class="col-lg-7">
-    <x-page-header icon="bi-pencil-square" title="Edit entry" :subtitle="$entry->dateCarbon()->format('l, F j, Y')">
+    <x-page-header icon="bi-pencil-square" title="Edit entry" :subtitle="$entry->dateCarbon()->format('l, F j, Y').($entry->shift > 1 ? ' · '.$entry->shiftLabel().' duty of the day' : '')">
         <x-slot:actions>
             <a href="{{ route('dashboard', ['month' => substr($entry->date, 0, 7)]) }}" class="btn btn-white border"><i class="bi bi-arrow-left me-1"></i> Back</a>
         </x-slot:actions>
@@ -13,9 +13,17 @@
         @csrf @method('PUT')
         <div class="card-body p-4">
             <div class="row g-3">
-                <div class="col-sm-6">
+                <div class="col-8 col-sm-4">
                     <label class="form-label fw-semibold" for="date">Date</label>
-                    <input type="date" id="date" name="date" value="{{ old('date', $entry->date) }}" required class="form-control">
+                    <input type="date" id="date" name="date" value="{{ old('date', $entry->date) }}" required class="form-control @error('date') is-invalid @enderror">
+                </div>
+                <div class="col-4 col-sm-2">
+                    <label class="form-label fw-semibold" for="shift" title="For days with two or more duty times">Duty</label>
+                    <select id="shift" name="shift" class="form-select">
+                        @foreach (range(1, \App\Models\DtrEntry::MAX_SHIFTS) as $n)
+                            <option value="{{ $n }}" @selected((int) old('shift', $entry->shift) === $n)>{{ [1 => '1st', 2 => '2nd', 3 => '3rd'][$n] }}</option>
+                        @endforeach
+                    </select>
                 </div>
                 <div class="col-sm-6">
                     <label class="form-label fw-semibold" for="status">Status</label>

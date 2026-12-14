@@ -7,6 +7,8 @@
     <style>
         .day-card { border-left: 4px solid #e9ecef; }
         .day-card.flash { animation: day-flash 1.8s ease-out; }
+        .day-card.is-split + .day-card.is-split[data-shift="2"], .day-card.is-split + .day-card.is-split[data-shift="3"] { margin-top: -.35rem; border-top-style: dashed; }
+        .duty-tag { background: #FFF3C4; color: #7A5300; border-radius: 999px; padding: 0 .4rem; text-transform: none; letter-spacing: 0; }
         @keyframes day-flash { 0%, 40% { box-shadow: 0 0 0 3px var(--ust-gold, #FDB813); } 100% { box-shadow: none; } }
         .add-bar { background: #FFFBEB; border: 1px dashed #F5D277; }
         .add-bar .chip { border: 1px solid #F5D277; background: #fff; border-radius: 999px; padding: .15rem .6rem; margin: .15rem .2rem 0 0; font-size: .8rem; }
@@ -141,11 +143,15 @@
 <script>
 const STATUSES = @json($statuses);
 const AI_READER = @json($aiReader);
-// Weekly duty schedule: { "1": {in, out}, … } with 1 = Monday … 7 = Sunday; missing day = no duty.
+// Weekly duty schedule: { "1": [{in, out}, {in, out}], … } with 1 = Monday … 7 = Sunday; missing day = no duty.
+// A day can have several duty times (e.g. 08:00–10:00 and 16:00–18:00): each one is its own row ("shift" 1, 2, …).
 const WEEK = @json((object) $user->scheduleMap());
+const MAX_SHIFTS = @json(\App\Models\DtrEntry::MAX_SHIFTS);
 const isoDay = (date) => new Date(date + "T00:00").getDay() || 7;
-const schedOf = (date) => WEEK[isoDay(date)] || null;
-let rows = @json(array_values(old('rows', [])));
+const timesOf = (date) => WEEK[isoDay(date)] || [];
+const schedOf = (date, shift = 1) => timesOf(date)[shift - 1] || null;
+const ORD = ['', '1st', '2nd', '3rd'];
+let rows = @json(array_values(old('rows', []))).map(r => ({ ...r, shift: +r.shift || 1 }));
 
 const $ = (id) => document.getElementById(id);
 const toMin = (t) => { const m = /^(\d{1,2}):(\d{2})/.exec(t || ''); return m ? (+m[1]) * 60 + (+m[2]) : null; };
@@ -155,7 +161,44 @@ const NO_TIME = ['absent', 'holiday']; // days with no times on purpose
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 function newRow(date, extra = {}) {
-    return { date, status: 'regular', sched_in: schedOf(date)?.in ?? "", sched_out: schedOf(date)?.out ?? "", time_in: '', time_out: '', late_minutes: '', remarks: '', ...extra };
+    const shift = +extra.shift || 1;
+    const s = schedOf(date, shift);
+    return { date, shift, status: 'regular', sched_in: s?.in ?? "", sched_out: s?.out ?? "", time_in: '', time_out: '', late_minutes: '', remarks: '', ...extra, shift };
+}
+
+const byDateShift = (a, b) => a.date.localeCompare(b.date) || a.shift - b.shift;
+const rowsOn = (date) => rows.filter(r => r.date === date);
+/** The lowest duty number (1, 2, 3) not used yet on that date, or null if the day is full. */
+function freeShift(date, except = null) {
+    const used = rows.filter(r => r.date === date && r !== except).map(r => r.shift);
+    for (let n = 1; n <= MAX_SHIFTS; n++) if (!used.includes(n)) return n;
+    return null;
+}
+
+/**
+ * Scanned rows for one date → duty numbers. With two scheduled times (8–10am, 4–6pm), a row
+ * timed 4:02pm goes to the 4pm duty even if the morning row is missing; otherwise in time order.
+ */
+function assignShifts(date, list) {
+    const sched = timesOf(date);
+    const free = [...Array(MAX_SHIFTS).keys()].map(k => k + 1);
+    const take = (n) => free.splice(free.indexOf(n), 1)[0];
+    list.sort((a, b) => (toMin(a.time_in) ?? 9999) - (toMin(b.time_in) ?? 9999));
+    for (const r of list) {
+        if (!free.length) { r.shift = null; continue; }
+        const tin = toMin(r.time_in);
+        if (sched.length > 1 && tin !== null) {
+            const best = free.filter(n => sched[n - 1])
+                .sort((a, b) => Math.abs(tin - toMin(sched[a - 1].in)) - Math.abs(tin - toMin(sched[b - 1].in)))[0];
+            r.shift = take(best ?? free[0]);
+        } else {
+            r.shift = take(free[0]);
+        }
+        const s = schedOf(date, r.shift);
+        r.sched_in = s?.in ?? ''; r.sched_out = s?.out ?? '';
+        useOwnSchedule(r);
+    }
+    return list.filter(r => r.shift);
 }
 
 /** Same rule as the server: late = time in − scheduled in (never negative). */
@@ -168,7 +211,7 @@ function lateOf(r) {
 
 /** Swapped / changed days have a different schedule: clear the regular one so the scholar types the real one. */
 function useOwnSchedule(r) {
-    const s = schedOf(r.date);
+    const s = schedOf(r.date, r.shift);
     if (['swap', 'change_sched'].includes(r.status) && s && r.sched_in === s.in && r.sched_out === s.out) {
         r.sched_in = ''; r.sched_out = '';
     } else if (r.status === 'regular' && s && !r.sched_in && !r.sched_out) {
@@ -177,9 +220,10 @@ function useOwnSchedule(r) {
 }
 
 function upsert(row) {
-    const i = rows.findIndex(r => r.date === row.date);
+    row.shift = +row.shift || 1;
+    const i = rows.findIndex(r => r.date === row.date && r.shift === row.shift);
     if (i >= 0) rows[i] = { ...rows[i], ...row }; else rows.push(row);
-    rows.sort((a, b) => a.date.localeCompare(b.date));
+    rows.sort(byDateShift);
 }
 
 function render() {
@@ -202,12 +246,16 @@ function render() {
                 : inp('late_minutes', 'number', false, '', 'min="0" placeholder="min" style="max-width:6rem"');
 
         const future = r.date > TODAY ? ` <span class="text-danger text-nowrap" title="This date hasn't happened yet. Check the month and year.">· future date</span>` : '';
+        const several = rowsOn(r.date).length > 1 || r.shift > 1;
+        const dutyTag = several ? ` <span class="duty-tag">${ORD[r.shift] ?? r.shift + 'th'} duty</span>` : '';
+        const canAddMore = !absent && rowsOn(r.date).length < MAX_SHIFTS && r === rowsOn(r.date).at(-1);
 
-        return `<div class="card day-card ${absent ? 'is-' + r.status : late > 0 ? 'is-late' : ''}" data-date="${esc(r.date)}">
+        return `<div class="card day-card ${several ? 'is-split' : ''} ${absent ? 'is-' + r.status : late > 0 ? 'is-late' : ''}" data-date="${esc(r.date)}" data-shift="${r.shift}">
             <div class="card-body py-2 px-3">
+                <input type="hidden" name="rows[${i}][shift]" value="${r.shift}">
                 <div class="row g-2 align-items-end">
                     <div class="col-6 col-md-3">
-                        <label class="form-label">${day}${future}</label>${inp('date', 'date')}
+                        <label class="form-label">${day}${dutyTag}${future}</label>${inp('date', 'date')}
                     </div>
                     <div class="col-6 col-md-3">
                         <label class="form-label">Status</label>
@@ -227,11 +275,12 @@ function render() {
                             ${computed || absent ? `<input type="hidden" name="rows[${i}][late_minutes]" value="">` : ''}${lateCell}
                         </div>
                     </div>
-                    <div class="col-6 col-md-3">
+                    <div class="col-5 col-md-3">
                         <label class="form-label">Remarks</label>${inp('remarks', 'text', false, '', 'placeholder="optional"')}
                     </div>
-                    <div class="col-2 col-md-1 text-end">
-                        <button type="button" data-del="${i}" class="btn btn-sm btn-light border text-danger" title="Remove this day"><i class="bi bi-trash" data-del="${i}"></i></button>
+                    <div class="col-3 col-md-1 d-flex gap-1 justify-content-end">
+                        ${canAddMore ? `<button type="button" data-more="${esc(r.date)}" class="btn btn-sm btn-light border" title="Add another duty time on this day (e.g. 4–6pm)"><i class="bi bi-plus-lg"></i><span class="d-md-none ms-1">time</span></button>` : ''}
+                        <button type="button" data-del="${i}" class="btn btn-sm btn-light border text-danger" title="Remove this ${several ? 'duty time' : 'day'}"><i class="bi bi-trash" data-del="${i}"></i></button>
                     </div>
                 </div>
             </div>
@@ -239,17 +288,23 @@ function render() {
     }).join('');
 
     $('empty').classList.toggle('d-none', rows.length > 0);
-    $('row-count').textContent = rows.length ? `(${rows.length} day${rows.length > 1 ? 's' : ''})` : '';
 
-    const present = rows.filter(r => !NO_TIME.includes(r.status));
-    const holidays = rows.filter(r => r.status === 'holiday').length;
-    const lateRows = present.filter(r => lateOf(r) > 0);
-    const lateMin = lateRows.reduce((s, r) => s + lateOf(r), 0);
+    // Counted by day, like the summary: a day with two duty times is still one day.
+    const dates = [...new Set(rows.map(r => r.date))];
+    const onDate = (d) => rows.filter(r => r.date === d);
+    const holidays = dates.filter(d => onDate(d).every(r => r.status === 'holiday')).length;
+    const absentDays = dates.filter(d => { const own = onDate(d).filter(r => r.status !== 'holiday'); return own.length && own.every(r => r.status === 'absent'); }).length;
+    const presentDays = dates.filter(d => onDate(d).some(r => !NO_TIME.includes(r.status))).length;
+    const lateDays = dates.filter(d => onDate(d).some(r => lateOf(r) > 0)).length;
+    const lateMin = rows.reduce((s, r) => s + lateOf(r), 0);
+    $('row-count').textContent = rows.length
+        ? `(${dates.length} day${dates.length > 1 ? 's' : ''}${rows.length > dates.length ? ` · ${rows.length} duty times` : ''})`
+        : '';
     $('live-summary').innerHTML = rows.length
-        ? `<span class="badge rounded-pill badge-regular">Present ${present.length}</span>
-           <span class="badge rounded-pill badge-absent">Absent ${rows.length - present.length - holidays}</span>
+        ? `<span class="badge rounded-pill badge-regular">Present ${presentDays}</span>
+           <span class="badge rounded-pill badge-absent">Absent ${absentDays}</span>
            ${holidays ? `<span class="badge rounded-pill badge-holiday">Holiday ${holidays}</span>` : ''}
-           <span class="badge rounded-pill" style="background:#FFE8D9;color:#D9480F">Late ${lateRows.length} day(s) · ${lateMin} min</span>`
+           <span class="badge rounded-pill" style="background:#FFE8D9;color:#D9480F">Late ${lateDays} day(s) · ${lateMin} min</span>`
         : '';
 
     renderAddBar();
@@ -259,15 +314,27 @@ function render() {
 
 const TODAY = @json(now()->toDateString());
 
-/** Duty days of the chosen month, up to today, that have no row yet. */
+/** Duty days of the chosen month, up to today, missing a row (or missing one of their duty times). */
 function missingDutyDays() {
     const { y, m, days } = monthParts();
     const out = [];
     for (let d = 1; d <= days; d++) {
         const date = `${y}-${pad(m)}-${pad(d)}`;
         if (date > TODAY) break;
-        if (schedOf(date) && !rows.some(r => r.date === date)) out.push(date);
+        const have = rowsOn(date);
+        // A holiday or absence covers the whole day.
+        if (have.some(r => NO_TIME.includes(r.status))) continue;
+        if (timesOf(date).length > have.length) out.push(date);
     }
+    return out;
+}
+
+/** Rows to add for a date: each scheduled duty time not listed yet (or one blank row on a no-duty day). */
+function missingRowsFor(date) {
+    const have = rowsOn(date).map(r => r.shift);
+    const n = Math.max(1, timesOf(date).length);
+    const out = [];
+    for (let s = 1; s <= n; s++) if (!have.includes(s)) out.push(newRow(date, { shift: s }));
     return out;
 }
 
@@ -287,23 +354,40 @@ function renderAddBar() {
     $('missing').innerHTML = !Object.keys(WEEK).length || !rows.length ? ''
         : missing.length
             ? `<span class="text-muted">Duty days with no row yet:</span>
-               ${missing.map(d => `<button type="button" class="chip" data-add="${d}" title="Add ${label(d)}"><i class="bi bi-plus"></i>${label(d)}</button>`).join('')}`
+               ${missing.map(d => {
+                   const part = rowsOn(d).length ? ' (other time)' : '';
+                   return `<button type="button" class="chip" data-add="${d}" title="Add ${label(d)}${part}"><i class="bi bi-plus"></i>${label(d)}${part}</button>`;
+               }).join('')}`
             : `<span class="text-success"><i class="bi bi-check-circle-fill"></i> Every duty day up to today has a row.</span>`;
 }
 
-/** Adds the date (or jumps to it if it's already listed), then highlights that day. */
+/** Scrolls to a row, highlights it and puts the cursor in Time in. */
+function focusRow(date, shift) {
+    const card = document.querySelector(`.day-card[data-date="${date}"][data-shift="${shift}"]`)
+        || document.querySelector(`.day-card[data-date="${date}"]`);
+    if (!card) return;
+    card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    card.classList.remove('flash'); void card.offsetWidth; card.classList.add('flash');
+    card.querySelector('[data-f="time_in"]:not([disabled])')?.focus({ preventScroll: true });
+}
+
+/** Adds the date with all its scheduled duty times (or jumps to it if it's already complete). */
 function addDay(date) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '')) { $('add-date').focus(); return; }
-    if (!rows.some(r => r.date === date)) {
-        upsert(newRow(date));
-        render();
-    }
-    const card = document.querySelector(`.day-card[data-date="${date}"]`);
-    if (card) {
-        card.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        card.classList.remove('flash'); void card.offsetWidth; card.classList.add('flash');
-        card.querySelector('[data-f="time_in"]:not([disabled])')?.focus({ preventScroll: true });
-    }
+    const added = rowsOn(date).some(r => NO_TIME.includes(r.status)) ? [] : missingRowsFor(date);
+    added.forEach(upsert);
+    if (added.length) render();
+    focusRow(date, added[0]?.shift ?? 1);
+}
+
+/** "+ time" on a card: another duty time on the same day (its next scheduled time, if any). */
+function addAnotherTime(date) {
+    const shift = freeShift(date);
+    if (!shift) return alert(`A day can have at most ${MAX_SHIFTS} duty times.`);
+    const prev = rowsOn(date).at(-1);
+    upsert(newRow(date, { shift, status: prev && !NO_TIME.includes(prev.status) ? prev.status : 'regular' }));
+    render();
+    focusRow(date, shift);
 }
 
 $('add-date-btn').onclick = () => addDay($('add-date').value);
@@ -311,6 +395,8 @@ $('add-date').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.pr
 document.addEventListener('click', (e) => {
     const chip = e.target.closest('[data-add]');
     if (chip) addDay(chip.dataset.add);
+    const more = e.target.closest('[data-more]');
+    if (more) addAnotherTime(more.dataset.more);
 });
 
 // Keep JS state in sync while typing; re-render (late minutes, colours) once a field is committed.
@@ -323,7 +409,12 @@ document.addEventListener('change', (e) => {
     if (i === undefined) return;
     rows[i][f] = e.target.value;
     if (f === 'status') useOwnSchedule(rows[i]);
-    if (f === 'date') rows.sort((a, b) => a.date.localeCompare(b.date));
+    if (f === 'date') {
+        // Moved to a date that already has this duty time? Make it that day's next duty time.
+        const r = rows[i];
+        if (rows.some(o => o !== r && o.date === r.date && o.shift === r.shift)) r.shift = freeShift(r.date, r) ?? r.shift;
+        rows.sort(byDateShift);
+    }
     render();
 });
 document.addEventListener('click', (e) => {
@@ -339,7 +430,7 @@ $('fill-weekdays').onclick = () => {
     const { y, m, days } = monthParts();
     for (let d = 1; d <= days; d++) {
         const date = `${y}-${pad(m)}-${pad(d)}`;
-        if (schedOf(date) && !rows.some(r => r.date === date)) upsert(newRow(date));
+        if (timesOf(date).length && !rowsOn(date).some(r => NO_TIME.includes(r.status))) missingRowsFor(date).forEach(upsert);
     }
     render();
 };
@@ -380,7 +471,7 @@ function parseTimes(text) {
  */
 function parseDtrText(text) {
     const { y, m, days } = monthParts();
-    const found = [];
+    const found = {}; // date → rows read for that date
     for (const raw of text.split(/\r?\n/)) {
         const line = raw.replace(/[|\[\]_{}]/g, ' ').replace(/[Oo](?=\d)|(?<=\d)[Oo]/g, '0').trim();
         let match = /^(\d{1,2})[\/-](\d{1,2})\b(.*)$/.exec(line) || /^(\d{1,2})\b(.*)$/.exec(line);
@@ -399,16 +490,21 @@ function parseDtrText(text) {
         if (status === 'regular' && times.length === 0) continue; // blank / weekend line
 
         const date = `${y}-${pad(m)}-${pad(day)}`;
-        const row = newRow(date, { status });
-        useOwnSchedule(row);
-        if (!NO_TIME.includes(status)) {
-            row.time_in = times.length ? fmt(times[0]) : '';
-            row.time_out = times.length > 1 ? fmt(times[times.length - 1]) : '';
+        const pairsOnLine = [];
+        if (NO_TIME.includes(status)) {
+            pairsOnLine.push(['', '']);
+        } else if (times.length >= 4 && timesOf(date).length >= 2) {
+            // AM/PM sheet and two duty times that day: 4 times = two duties (in, out, in, out).
+            for (let k = 0; k + 1 < times.length && pairsOnLine.length < MAX_SHIFTS; k += 2) pairsOnLine.push([fmt(times[k]), fmt(times[k + 1])]);
+        } else {
+            pairsOnLine.push([times.length ? fmt(times[0]) : '', times.length > 1 ? fmt(times[times.length - 1]) : '']);
         }
-        row.remarks = 'from scan';
-        found.push(row);
+        for (const [tin, tout] of pairsOnLine) {
+            const row = newRow(date, { status, time_in: tin, time_out: tout, remarks: 'from scan' });
+            (found[date] ??= []).push(row);
+        }
     }
-    return found;
+    return Object.entries(found).flatMap(([date, list]) => assignShifts(date, list));
 }
 
 /**
@@ -479,26 +575,28 @@ async function aiRead(file) {
         // Use the month written on the sheet if the AI saw one.
         if (data.month && data.year) $('month').value = `${data.year}-${pad(data.month)}`;
         const { y, m, days } = monthParts();
-        let count = 0;
+        const byDate = {};
         for (const r of data.rows || []) {
             if (r.day < 1 || r.day > days) continue;
             const date = `${y}-${pad(m)}-${pad(r.day)}`;
             const note = /swap/i.test(r.note) ? 'swap' : /change|c\/s/i.test(r.note) ? 'change_sched' : 'regular';
             const status = r.kind === 'worked' ? note : r.kind;
             const row = newRow(date, { status });
-            useOwnSchedule(row);
             if (r.kind === 'worked') {
                 const tin = parseTimes(r.time_in)[0], tout = parseTimes(r.time_out)[0];
                 row.time_in = tin !== undefined ? fmt(tin) : '';
                 row.time_out = tout !== undefined ? fmt(tout) : '';
             }
             row.remarks = r.note ? `${r.note} (from scan)` : 'from scan';
-            upsert(row);
-            count++;
+            (byDate[date] ??= []).push(row);
         }
+        // Two rows on one date (e.g. 8–10am and 4–6pm) become that day's 1st and 2nd duty.
+        const found = Object.entries(byDate).flatMap(([date, list]) => assignShifts(date, list));
+        found.forEach(upsert);
         render();
-        $('ocr-status').textContent = count
-            ? `Found ${count} day(s). Please check each one against your sheet before saving, especially unclear handwriting.`
+        const dayCount = Object.keys(byDate).length;
+        $('ocr-status').textContent = found.length
+            ? `Found ${dayCount} day(s)${found.length > dayCount ? ` (${found.length} duty times)` : ''}. Please check each one against your sheet before saving, especially unclear handwriting.`
             : 'No filled-in days were found in this photo. Try a clearer photo, or type the days below.';
         return true;
     } catch (err) {
@@ -527,7 +625,7 @@ async function ocrRead(file) {
         render();
         $('ocr-bar').style.width = '100%';
         $('ocr-status').textContent = parsed.length
-            ? `Found ${parsed.length} day(s). Please check the times below before saving — scans are not always perfect.`
+            ? `Found ${new Set(parsed.map(r => r.date)).size} day(s). Please check the times below before saving — scans are not always perfect.`
             : 'Could not find day rows in this image. Try a clearer photo, or type the days manually below.';
     } catch (err) {
         console.error(err);

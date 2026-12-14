@@ -169,14 +169,18 @@ class User extends Authenticatable
 
     public function dutySchedules(): \Illuminate\Database\Eloquent\Relations\HasMany
     {
-        return $this->hasMany(DutySchedule::class)->orderBy('day');
+        return $this->hasMany(DutySchedule::class)->orderBy('day')->orderBy('time_in');
     }
 
-    /** [isoDay => ['in' => '08:00', 'out' => '12:00']] for duty days only. */
+    /**
+     * Duty days only, each with its duty times in order:
+     * [isoDay => [['in' => '08:00', 'out' => '10:00'], ['in' => '16:00', 'out' => '18:00']]]
+     */
     public function scheduleMap(): array
     {
         return $this->dutySchedules
-            ->mapWithKeys(fn (DutySchedule $s) => [$s->day => ['in' => $s->time_in, 'out' => $s->time_out]])
+            ->groupBy('day')
+            ->map(fn ($times) => $times->map(fn (DutySchedule $s) => ['in' => $s->time_in, 'out' => $s->time_out])->values()->all())
             ->all();
     }
 }

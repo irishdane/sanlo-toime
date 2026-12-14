@@ -42,7 +42,7 @@
         ['Change of schedule', $s['change_sched'], $s['change_sched'] == 1 ? 'day' : 'days', 'bi-shuffle', '#E3F1FA', '#0B6A92'],
         ['Absent', $s['total_absent'], $absentSub, 'bi-x-circle', '#FDE8EA', '#B42335'],
         ['Late', $s['late_days'].' '.($s['late_days'] == 1 ? 'day' : 'days'), $lateSub, 'bi-alarm', '#FFEDD5', '#C2410C'],
-        ['Undertime', $s['undertime_minutes'].' min', DtrSummary::hm($s['undertime_minutes']), 'bi-hourglass-split', '#FFF1E0', '#A35200'],
+        ['Undertime', $s['undertime_minutes'].' min', DtrSummary::hm($s['undertime_minutes']).($s['missed_duty_times'] ? ' · incl. '.$s['missed_duty_times'].' missed duty time'.($s['missed_duty_times'] > 1 ? 's' : '') : ''), 'bi-hourglass-split', '#FFF1E0', '#A35200'],
         ['Hours rendered', DtrSummary::hm($s['minutes_rendered']), 'time in → time out', 'bi-stopwatch', '#EEF0F3', '#2B2F36'],
     ];
 @endphp
@@ -161,7 +161,8 @@
             </div>
         </div>
         <div class="d-flex align-items-center gap-2">
-            <span class="badge rounded-pill bg-ust-soft text-dark">{{ $entries->count() }} {{ $entries->count() == 1 ? 'day' : 'days' }}</span>
+            @php $dayCount = $entries->pluck('date')->unique()->count(); @endphp
+            <span class="badge rounded-pill bg-ust-soft text-dark">{{ $dayCount }} {{ $dayCount == 1 ? 'day' : 'days' }}</span>
             @if ($month !== 'all' && $entries->isNotEmpty())
                 <div class="btn-group btn-group-sm no-print" role="group" aria-label="Choose view">
                     <button type="button" class="btn btn-white border view-btn active" data-view-btn="list"><i class="bi bi-list-ul"></i><span class="d-none d-sm-inline ms-1">List</span></button>
@@ -186,7 +187,7 @@
             @php
                 // Month grid, weeks starting on Sunday. Each cell: the saved entry, or whether it was a duty day.
                 $first = \Illuminate\Support\Carbon::createFromFormat('Y-m-d', $month.'-01')->startOfDay();
-                $byDate = $entries->keyBy('date');
+                $byDate = $entries->groupBy(fn ($x) => substr((string) $x->date, 0, 10));
                 $week = $user->scheduleMap();
                 $todayStr = now()->toDateString();
                 $ampm = fn (?string $t) => $t ? \Illuminate\Support\Carbon::createFromFormat('H:i', substr($t, 0, 5))->format('g:i a') : null;
@@ -208,11 +209,20 @@
                         @endif
                         @php
                             $ds = $day->toDateString();
-                            $e = $byDate->get($ds);
+                            // A day can have several duty times (e.g. 8–10am and 4–6pm): one entry each.
+                            $group = $byDate->get($ds, collect());
+                            $e = $group->first();
+                            $duty = $group->where('status', '!=', 'holiday');
+                            $attended = $duty->whereNotIn('status', \App\Models\DtrEntry::NO_TIME_STATUSES);
+                            $dayStatus = ! $e ? null : ($duty->isEmpty() ? 'holiday' : ($attended->isEmpty() ? 'absent' : $attended->first()->status));
+                            $dayEntry = $group->firstWhere('status', $dayStatus) ?? $e;
+                            $dayLate = (int) $attended->sum('late_minutes');
                             $isDuty = isset($week[$day->dayOfWeekIso]);
                             $missing = ! $e && $isDuty && $ds < $todayStr;
+                            $notSaved = $e && $isDuty && $ds < $todayStr && ! $group->contains(fn ($x) => in_array($x->status, \App\Models\DtrEntry::NO_TIME_STATUSES, true))
+                                ? max(0, count($week[$day->dayOfWeekIso]) - $group->count()) : 0;
                         @endphp
-                        <div class="cal-cell {{ $e ? 'cal-'.$e->status : '' }} {{ $e && $e->late_minutes ? 'cal-late' : '' }} {{ $ds === $todayStr ? 'cal-today' : '' }} {{ $missing ? 'cal-missing' : '' }} {{ ! $e && ! $isDuty ? 'cal-off' : '' }}">
+                        <div class="cal-cell {{ $dayStatus ? 'cal-'.$dayStatus : '' }} {{ $dayLate ? 'cal-late' : '' }} {{ $ds === $todayStr ? 'cal-today' : '' }} {{ $missing ? 'cal-missing' : '' }} {{ ! $e && ! $isDuty ? 'cal-off' : '' }}">
                             <div class="d-flex justify-content-between align-items-start">
                                 <span class="cal-day">{{ $day->day }}</span>
                                 @if ($e && ! $readOnly)
@@ -220,15 +230,24 @@
                                 @endif
                             </div>
                             @if ($e)
-                                <span class="badge rounded-pill badge-{{ $e->status }} cal-status">{{ $e->statusLabel() }}</span>
-                                @if (! in_array($e->status, \App\Models\DtrEntry::NO_TIME_STATUSES, true))
-                                    <div class="cal-times">
-                                        <div><span class="cal-tag in">IN</span> {{ $ampm($e->time_in) ?? '—' }}</div>
-                                        <div><span class="cal-tag out">OUT</span> {{ $ampm($e->time_out) ?? '—' }}</div>
-                                    </div>
-                                    @if ($e->late_minutes)
-                                        <div class="cal-note text-late"><i class="bi bi-alarm"></i> {{ $e->late_minutes }}<span class="d-none d-md-inline"> min</span><span class="d-md-none">m</span> late</div>
+                                <span class="badge rounded-pill badge-{{ $dayStatus }} cal-status">{{ $dayEntry->statusLabel() }}</span>
+                                @foreach ($group as $x)
+                                    @if (in_array($x->status, \App\Models\DtrEntry::NO_TIME_STATUSES, true))
+                                        @if ($group->count() > 1 && $attended->isNotEmpty())
+                                            <div class="cal-note text-danger">{{ $x->shiftLabel() }} duty: {{ strtolower($x->statusLabel()) }}</div>
+                                        @endif
+                                    @else
+                                        <div class="cal-times {{ $loop->first ? '' : 'cal-times-more' }}">
+                                            <div><span class="cal-tag in">IN</span> {{ $ampm($x->time_in) ?? '—' }}</div>
+                                            <div><span class="cal-tag out">OUT</span> {{ $ampm($x->time_out) ?? '—' }}</div>
+                                        </div>
                                     @endif
+                                @endforeach
+                                @if ($dayLate)
+                                    <div class="cal-note text-late"><i class="bi bi-alarm"></i> {{ $dayLate }}<span class="d-none d-md-inline"> min</span><span class="d-md-none">m</span> late</div>
+                                @endif
+                                @if ($notSaved)
+                                    <div class="cal-note text-muted">{{ $notSaved }} duty time not saved</div>
                                 @endif
                                 @if ($e->remarks && $e->remarks !== 'from scan')
                                     <div class="cal-note text-muted text-truncate" title="{{ $e->remarks }}">{{ \Illuminate\Support\Str::of($e->remarks)->replace(' (from scan)', '') }}</div>
@@ -265,9 +284,18 @@
                     </tr>
                 </thead>
                 <tbody>
+                @php $attendedDates = $entries->whereNotIn('status', \App\Models\DtrEntry::NO_TIME_STATUSES)->pluck('date')->flip(); @endphp
                 @foreach ($entries as $e)
+                    @php $missedMin = $e->status === 'absent' && isset($attendedDates[$e->date]) ? max(0, (\App\Models\DtrEntry::toMinutes($e->sched_out) ?? 0) - (\App\Models\DtrEntry::toMinutes($e->sched_in) ?? 0)) : 0; @endphp
                     <tr class="{{ $e->status === 'absent' ? 'row-absent' : ($e->late_minutes > 0 ? 'row-late' : '') }}">
-                        <td class="ps-3 text-nowrap fw-medium">{{ $e->dateCarbon()->format('D, M j') }}</td>
+                        <td class="ps-3 text-nowrap fw-medium">
+                            @if ($e->shift > 1 && $entries->where('date', $e->date)->count() > 1)
+                                <span class="text-muted fw-normal small ps-2">↳ {{ $e->shiftLabel() }} duty</span>
+                            @else
+                                {{ $e->dateCarbon()->format('D, M j') }}
+                                @if ($e->shift > 1) <span class="text-muted fw-normal small">· {{ $e->shiftLabel() }} duty</span> @endif
+                            @endif
+                        </td>
                         <td><span class="badge rounded-pill badge-{{ $e->status }}">{{ $e->statusLabel() }}</span></td>
                         <td class="text-muted text-nowrap">{{ $e->sched_in && $e->sched_out ? $e->sched_in.' – '.$e->sched_out : '—' }}</td>
                         <td>{{ $e->time_in ?? '—' }}</td>
@@ -277,7 +305,10 @@
                             @elseif (! in_array($e->status, ['absent', 'holiday']))<span class="text-success small"><i class="bi bi-check-circle"></i> On time</span>
                             @else<span class="text-muted">—</span>@endif
                         </td>
-                        <td class="text-end text-nowrap">{!! $e->undertime_minutes ? '<span class="text-late">'.$e->undertime_minutes.' min</span>' : '<span class="text-muted">—</span>' !!}</td>
+                        <td class="text-end text-nowrap">
+                            @if ($e->undertime_minutes || $missedMin)<span class="text-late" @if ($missedMin) title="Missed this duty time on a day you came in" @endif>{{ $e->undertime_minutes + $missedMin }} min</span>
+                            @else<span class="text-muted">—</span>@endif
+                        </td>
                         <td class="text-muted small">
                             {{ $e->remarks }}
                             @if ($e->dtr_upload_id)
@@ -364,6 +395,7 @@
     .cal-absent { background: #FEF2F3; border-color: #F6C9CE; }
     .cal-holiday { background: #F4F5F7; border-color: #DCDFE4; }
     .cal-missing { border-style: dashed; border-color: #C9CDD3; }
+    .cal-times-more { border-top: 1px dashed rgba(0,0,0,.15); margin-top: .2rem; padding-top: .2rem; }
     .cal-status { font-size: .62rem; margin: .2rem 0 .3rem; max-width: 100%; overflow: hidden; text-overflow: ellipsis; display: inline-block; }
     .cal-times { line-height: 1.55; white-space: nowrap; }
     .cal-tag { display: inline-block; width: 2.1rem; text-align: center; border-radius: .3rem; font-size: .6rem; font-weight: 700; color: #fff; margin-right: .2rem; }

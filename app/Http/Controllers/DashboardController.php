@@ -36,7 +36,7 @@ class DashboardController extends Controller
         $month = self::month($month);
         $entries = $scholar->dtrEntries()
             ->when($month !== 'all', fn ($q) => $q->whereBetween('date', self::range($month)))
-            ->orderBy('date')
+            ->orderBy('date')->orderBy('shift')
             ->get();
 
         return [

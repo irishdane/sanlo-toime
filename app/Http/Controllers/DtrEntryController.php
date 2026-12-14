@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\DtrEntry;
 use App\Models\DtrUpload;
+use App\Models\User;
 use App\Services\DtrReader;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -17,6 +18,7 @@ class DtrEntryController extends Controller
     {
         return [
             $prefix.'date' => ['required', 'date_format:Y-m-d'],
+            $prefix.'shift' => ['nullable', 'integer', 'min:1', 'max:'.DtrEntry::MAX_SHIFTS],
             $prefix.'status' => ['required', Rule::in(array_keys(DtrEntry::STATUSES))],
             $prefix.'sched_in' => ['nullable', 'date_format:H:i'],
             $prefix.'sched_out' => ['nullable', 'date_format:H:i'],
@@ -91,16 +93,18 @@ class DtrEntryController extends Controller
                 ])->id;
             }
 
-            $count = 0;
+            $dates = [];
             foreach ($request->input('rows') as $row) {
-                $entry = DtrEntry::firstOrNew(['user_id' => $user->id, 'date' => $row['date']]);
+                // One row per duty time: the 2nd duty of a day (e.g. 4–6pm) is shift 2.
+                $entry = DtrEntry::firstOrNew(['user_id' => $user->id, 'date' => $row['date'], 'shift' => (int) ($row['shift'] ?? 1) ?: 1]);
                 $entry->fill($this->clean($row));
+                $this->keepScheduleOnAbsence($entry, $user);
                 $entry->dtr_upload_id = $uploadId ?? $entry->dtr_upload_id;
                 $entry->save();
-                $count++;
+                $dates[$row['date']] = true;
             }
 
-            return $count;
+            return count($dates);
         });
 
         $month = substr($request->input('rows')[0]['date'], 0, 7);
@@ -122,10 +126,15 @@ class DtrEntryController extends Controller
         $data = $request->validate([
             ...$this->rowRules(),
             'date' => ['required', 'date_format:Y-m-d',
-                Rule::unique('dtr_entries')->where('user_id', $entry->user_id)->ignore($entry->id)],
+                Rule::unique('dtr_entries')->where('user_id', $entry->user_id)
+                    ->where('shift', (int) $request->input('shift', $entry->shift) ?: 1)->ignore($entry->id)],
+        ], [
+            'date.unique' => 'You already have an entry for that duty on that date. Pick another date or duty (1st, 2nd, 3rd).',
         ]);
 
-        $entry->fill($this->clean($data))->save();
+        $entry->fill($this->clean($data));
+        $this->keepScheduleOnAbsence($entry, $entry->user);
+        $entry->save();
 
         return redirect()->route('dashboard', ['month' => substr($entry->date, 0, 7)])
             ->with('status', 'Entry updated.');
@@ -141,15 +150,36 @@ class DtrEntryController extends Controller
     }
 
     /** Absent days carry no times; a blank late field means "compute from times". */
+    /**
+     * An absent duty time still needs its scheduled time: when the scholar came in for another
+     * duty that day, the missed one counts as undertime. The form sends no times for absences,
+     * so take them from the weekly schedule (e.g. Monday's 2nd duty = 16:00–18:00).
+     */
+    private function keepScheduleOnAbsence(DtrEntry $entry, User $user): void
+    {
+        if ($entry->status !== 'absent' || ($entry->sched_in && $entry->sched_out)) {
+            return;
+        }
+        $day = \Illuminate\Support\Carbon::parse($entry->date)->dayOfWeekIso;
+        $time = $user->scheduleMap()[$day][($entry->shift ?: 1) - 1] ?? null;
+        if ($time) {
+            $entry->sched_in = $time['in'];
+            $entry->sched_out = $time['out'];
+        }
+    }
+
     private function clean(array $row): array
     {
         $row = array_intersect_key($row, array_flip([
-            'date', 'status', 'sched_in', 'sched_out', 'time_in', 'time_out', 'late_minutes', 'remarks',
+            'date', 'shift', 'status', 'sched_in', 'sched_out', 'time_in', 'time_out', 'late_minutes', 'remarks',
         ]));
         if (in_array($row['status'] ?? null, DtrEntry::NO_TIME_STATUSES, true)) {
             $row['time_in'] = $row['time_out'] = null;
         }
         $row['late_minutes'] = ($row['late_minutes'] ?? '') === '' ? 0 : (int) $row['late_minutes'];
+        if (array_key_exists('shift', $row)) {
+            $row['shift'] = (int) $row['shift'] ?: 1;
+        }
 
         return $row;
     }
