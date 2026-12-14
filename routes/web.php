@@ -53,6 +53,7 @@ Route::middleware(['auth', 'role:scholar', 'schedule.set'])->group(function () {
     Route::post('/dtr/read', [DtrEntryController::class, 'read'])->name('entries.read')->middleware('throttle:6,1');
     Route::get('/dtr/{entry}/edit', [DtrEntryController::class, 'edit'])->name('entries.edit');
     Route::put('/dtr/{entry}', [DtrEntryController::class, 'update'])->name('entries.update');
+    Route::post('/dtr/{entry}/duty', [DtrEntryController::class, 'addDuty'])->name('entries.add-duty');
     Route::delete('/dtr/{entry}', [DtrEntryController::class, 'destroy'])->name('entries.destroy');
 
     Route::delete('/uploads/{upload}', [UploadController::class, 'destroy'])->name('uploads.destroy');

@@ -137,4 +137,40 @@ class TwoDutyTimesTest extends TestCase
         $this->assertSame(0, $s['absent']);
         $this->assertSame(120, $s['undertime_minutes']);
     }
+
+    public function test_edit_page_adds_another_duty_with_its_own_times(): void
+    {
+        // Weekly schedule says one duty on Tuesdays; this Tuesday was split into 8–10am and 4–6pm.
+        $first = DtrEntry::create(['user_id' => $this->user->id, 'date' => '2026-12-01', 'shift' => 1, 'status' => 'regular',
+            'sched_in' => '08:00', 'sched_out' => '10:00', 'time_in' => '08:00', 'time_out' => '10:00']);
+
+        $this->actingAs($this->user)->get(route('entries.edit', $first))
+            ->assertOk()->assertSee('Add another duty on this day');
+
+        $this->actingAs($this->user)->post(route('entries.add-duty', $first), [
+            'duty_status' => 'regular', 'duty_sched_in' => '16:00', 'duty_sched_out' => '18:00',
+            'duty_time_in' => '16:20', 'duty_time_out' => '18:00',
+        ])->assertRedirect(route('entries.edit', $first))->assertSessionHas('status', 'Added the 2nd duty for Tue, Dec 1.');
+
+        $second = DtrEntry::where('shift', 2)->first();
+        $this->assertSame('2026-12-01', $second->date);
+        $this->assertSame(20, $second->late_minutes);
+        $this->assertSame([], $this->user->fresh()->scheduleMap()[2] ?? [], 'My Schedule is not changed');
+
+        $this->actingAs($this->user)->get(route('entries.edit', $first))->assertSee('2nd duty');
+    }
+
+    public function test_added_duty_needs_a_scheduled_time_and_owner(): void
+    {
+        $first = DtrEntry::create(['user_id' => $this->user->id, 'date' => '2026-12-01', 'shift' => 1, 'status' => 'regular']);
+
+        $this->actingAs($this->user)->post(route('entries.add-duty', $first), ['duty_status' => 'regular', 'duty_sched_in' => '18:00', 'duty_sched_out' => '16:00'])
+            ->assertSessionHasErrors('duty_sched_out');
+
+        $other = User::factory()->confirmed()->create();
+        $this->actingAs($other)->post(route('entries.add-duty', $first), ['duty_status' => 'regular', 'duty_sched_in' => '16:00', 'duty_sched_out' => '18:00'])
+            ->assertForbidden();
+
+        $this->assertSame(1, DtrEntry::count());
+    }
 }

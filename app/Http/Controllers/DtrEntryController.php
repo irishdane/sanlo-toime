@@ -117,7 +117,66 @@ class DtrEntryController extends Controller
     {
         $this->authorizeOwner($request, $entry);
 
-        return view('entries.edit', ['entry' => $entry, 'statuses' => DtrEntry::STATUSES]);
+        // The other duty times saved for the same day (e.g. 8–10am and 4–6pm).
+        $sameDay = DtrEntry::where('user_id', $entry->user_id)->where('date', $entry->date)->orderBy('shift')->get();
+        $nextShift = collect(range(1, DtrEntry::MAX_SHIFTS))->diff($sameDay->pluck('shift'))->first();
+
+        // Suggest that duty's time from My Schedule, if there is one; the scholar can change it.
+        $day = \Illuminate\Support\Carbon::parse($entry->date)->dayOfWeekIso;
+        $suggest = $nextShift ? ($entry->user->scheduleMap()[$day][$nextShift - 1] ?? null) : null;
+
+        return view('entries.edit', [
+            'entry' => $entry,
+            'statuses' => DtrEntry::STATUSES,
+            'sameDay' => $sameDay,
+            'nextShift' => $nextShift,
+            'suggest' => $suggest,
+        ]);
+    }
+
+    /**
+     * Adds another duty time on the same day as $entry, with whatever times the scholar
+     * had that day. The weekly schedule is not changed (a one-day split like 8–10am, 4–6pm).
+     */
+    public function addDuty(Request $request, DtrEntry $entry)
+    {
+        $this->authorizeOwner($request, $entry);
+
+        $used = DtrEntry::where('user_id', $entry->user_id)->where('date', $entry->date)->pluck('shift');
+        $shift = collect(range(1, DtrEntry::MAX_SHIFTS))->diff($used)->first();
+        if (! $shift) {
+            return back()->withErrors(['duty' => 'A day can have at most '.DtrEntry::MAX_SHIFTS.' duty times.']);
+        }
+
+        $noTime = in_array($request->input('duty_status'), DtrEntry::NO_TIME_STATUSES, true);
+        $data = $request->validate([
+            'duty_status' => ['required', Rule::in(array_keys(DtrEntry::STATUSES))],
+            'duty_sched_in' => [$noTime ? 'nullable' : 'required', 'date_format:H:i'],
+            'duty_sched_out' => [$noTime ? 'nullable' : 'required', 'date_format:H:i', 'after:duty_sched_in'],
+            'duty_time_in' => ['nullable', 'date_format:H:i'],
+            'duty_time_out' => ['nullable', 'date_format:H:i'],
+            'duty_remarks' => ['nullable', 'string', 'max:255'],
+        ], [
+            'duty_sched_in.required' => 'Enter the scheduled time in for this duty.',
+            'duty_sched_out.required' => 'Enter the scheduled time out for this duty.',
+            'duty_sched_out.after' => 'The scheduled time out must be later than the time in.',
+        ]);
+
+        $new = new DtrEntry(['user_id' => $entry->user_id, 'date' => $entry->date, 'shift' => $shift]);
+        $new->user_id = $entry->user_id;
+        $new->fill($this->clean([
+            'status' => $data['duty_status'],
+            'sched_in' => $data['duty_sched_in'] ?? null,
+            'sched_out' => $data['duty_sched_out'] ?? null,
+            'time_in' => $data['duty_time_in'] ?? null,
+            'time_out' => $data['duty_time_out'] ?? null,
+            'remarks' => $data['duty_remarks'] ?? null,
+        ]));
+        $this->keepScheduleOnAbsence($new, $entry->user);
+        $new->save();
+
+        return redirect()->route('entries.edit', $entry)
+            ->with('status', 'Added the '.$new->shiftLabel().' duty for '.$entry->dateCarbon()->format('D, M j').'.');
     }
 
     public function update(Request $request, DtrEntry $entry)
@@ -149,7 +208,6 @@ class DtrEntryController extends Controller
         return redirect()->route('dashboard', ['month' => $month])->with('status', 'Entry deleted.');
     }
 
-    /** Absent days carry no times; a blank late field means "compute from times". */
     /**
      * An absent duty time still needs its scheduled time: when the scholar came in for another
      * duty that day, the missed one counts as undertime. The form sends no times for absences,
@@ -168,6 +226,7 @@ class DtrEntryController extends Controller
         }
     }
 
+    /** Absent days carry no times; a blank late field means "compute from times". */
     private function clean(array $row): array
     {
         $row = array_intersect_key($row, array_flip([
